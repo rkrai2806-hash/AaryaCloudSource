@@ -1,0 +1,294 @@
+openapi: 3.1.0
+info:
+  title: Aaryacloud API
+  version: 1.0.0
+  description: REST API for accounts, NDAs, requirements, talent, engagements, notifications and files.
+servers:
+  - url: http://localhost:4000/api/v1
+    description: Local development
+security:
+  - cookieAuth: []
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      security: []
+      summary: Health check
+      responses:
+        "200": { description: API is available }
+  /auth/signup:
+    post:
+      security: []
+      summary: Create a client or engineer account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 12, maxLength: 128 }
+                name: { type: string, minLength: 2, maxLength: 160 }
+                organization: { type: string, maxLength: 200 }
+                role: { type: string, enum: [CLIENT, ENGINEER], default: CLIENT }
+      responses:
+        "201": { description: Account created and session cookies issued }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "409": { description: Email is already registered }
+  /auth/login:
+    post:
+      security: []
+      summary: Sign in and issue session cookies
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200": { description: Authenticated user }
+        "401": { description: Credentials are invalid }
+  /auth/refresh:
+    post:
+      security: []
+      summary: Rotate refresh token and issue a new access token
+      responses:
+        "200": { description: Session renewed }
+        "401": { description: Refresh token is invalid or expired }
+  /auth/logout:
+    post:
+      security: []
+      summary: Revoke refresh token and clear cookies
+      responses:
+        "204": { description: Signed out }
+  /auth/forgot-password:
+    post:
+      security: []
+      summary: Send a time-limited password reset link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "200": { description: Generic response to prevent account enumeration }
+        "503": { description: Production SMTP is not configured }
+  /auth/reset-password:
+    post:
+      security: []
+      summary: Consume a one-time reset link and update password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { type: string, minLength: 12, maxLength: 128 }
+      responses:
+        "200": { description: Password updated; existing refresh sessions revoked }
+        "400": { description: Reset token is invalid or expired }
+  /auth/me:
+    get:
+      summary: Get current account and engineer profile
+      responses:
+        "200": { description: Current account }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /users/me:
+    patch:
+      summary: Update current account profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 160 }
+                organization: { type: [string, "null"], maxLength: 200 }
+      responses:
+        "200": { description: Updated account }
+  /ndas:
+    post:
+      summary: Record an electronic NDA signature
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signerName, organization, accepted]
+              properties:
+                signerName: { type: string }
+                organization: { type: string }
+                accepted: { type: boolean, const: true }
+      responses:
+        "201": { description: Signed agreement and audit fields }
+  /ndas/me:
+    get:
+      summary: List signed NDAs for current user
+      responses:
+        "200": { description: NDA list }
+  /tickets:
+    get:
+      summary: Search, filter, sort and paginate tickets
+      parameters:
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: status, schema: { type: string, enum: [OPEN, MATCHING, IN_PROGRESS, COMPLETED, CANCELLED] } }
+        - { in: query, name: industry, schema: { type: string } }
+        - { in: query, name: domain, schema: { type: string } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: sort, schema: { type: string, enum: [createdAt, budgetCents, status] } }
+        - { in: query, name: order, schema: { type: string, enum: [asc, desc] } }
+      responses:
+        "200": { description: Ticket results and pagination metadata }
+    post:
+      summary: Create a ticket after signing an NDA
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, description, industry, domain, location, budgetCents, estimateWeeks]
+              properties:
+                title: { type: string, maxLength: 240 }
+                description: { type: string, maxLength: 4000 }
+                industry: { type: string }
+                domain: { type: string }
+                location: { type: string }
+                budgetCents: { type: integer }
+                currency: { type: string, default: USD }
+                estimateWeeks: { type: integer }
+      responses:
+        "201": { description: Ticket created with escrow milestones }
+        "403": { description: NDA required }
+  /tickets/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Read a ticket and related milestones / engagements
+      responses:
+        "200": { description: Ticket details }
+        "404": { description: Not found }
+    patch:
+      summary: Update permitted ticket fields
+      responses:
+        "200": { description: Ticket updated }
+    delete:
+      summary: Delete an open ticket (admin may delete any ticket)
+      responses:
+        "204": { description: Ticket deleted }
+  /engineers:
+    get:
+      summary: Search and paginate engineer profiles
+      parameters:
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: mastery, schema: { type: string } }
+        - { in: query, name: workMode, schema: { type: string } }
+        - { in: query, name: verified, schema: { type: boolean } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, maximum: 100 } }
+      responses:
+        "200": { description: Vetted engineer directory }
+  /engineers/me:
+    get:
+      summary: Read current engineer profile
+      responses:
+        "200": { description: Engineer profile }
+    put:
+      summary: Create or update current engineer profile
+      responses:
+        "200": { description: Updated profile }
+  /engineers/{id}/verification:
+    patch:
+      summary: Admin verification status update
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Verification updated }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /tickets/{id}/engagements:
+    post:
+      summary: Invite a verified engineer to a ticket
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "201": { description: Invitation and notification created }
+  /notifications:
+    get:
+      summary: List notifications and unread count
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, maximum: 100 } }
+      responses:
+        "200": { description: Notifications }
+  /notifications/{id}/read:
+    patch:
+      summary: Mark a notification read
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Notification marked read }
+  /uploads:
+    post:
+      summary: Upload an authorized file (PDF, JPEG, PNG or DOCX; max 5 MB by default)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201": { description: Uploaded file metadata }
+        "415": { description: File type rejected }
+  /uploads/{id}:
+    get:
+      summary: Download an owned file (admin may download any file)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: File stream }
+  /admin/users:
+    get:
+      summary: Search, filter by role, sort and paginate accounts (admin only)
+      parameters:
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: role, schema: { type: string, enum: [CLIENT, ENGINEER, ADMIN] } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, maximum: 100 } }
+      responses:
+        "200": { description: Account results }
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ac_access
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Unauthorized:
+      description: Authentication required
+    Forbidden:
+      description: Insufficient role
+    ValidationError:
+      description: Request validation failed
