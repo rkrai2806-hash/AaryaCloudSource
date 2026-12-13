@@ -1,0 +1,177 @@
+name: Deploy to VPS
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+env:
+  VPS_HOST: 189.72.188.201
+  VPS_USER: root
+  DEPLOY_PATH: /var/www/staging.aaryacloud.com/AaryaCloudSource
+  REGISTRY: ghcr.io
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    name: Validate Code
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install API dependencies
+        run: cd api && npm ci
+
+      - name: Run linting
+        run: npm run lint
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Build API
+        run: cd api && npm run build
+
+      - name: Run API tests
+        run: cd api && npm test
+
+  deploy:
+    needs: validate
+    runs-on: ubuntu-latest
+    name: Deploy to VPS
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H ${{ env.VPS_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Deploy application
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'EOF'
+            set -e
+            
+            echo "================================"
+            echo "Starting deployment..."
+            echo "================================"
+            
+            # Ensure deployment directory exists
+            mkdir -p ${{ env.DEPLOY_PATH }}
+            cd ${{ env.DEPLOY_PATH }}
+            
+            # Git operations
+            if [ ! -d .git ]; then
+              echo "Initializing git repository..."
+              git init
+              git remote add origin https://github.com/rkrai2806-hash/AaryaCloudSource.git
+            fi
+            
+            echo "Fetching latest code..."
+            git fetch origin
+            git checkout origin/$(git rev-parse --abbrev-ref HEAD) -- . 2>/dev/null || git checkout origin/main -- .
+            
+            # Update git HEAD
+            git reset --hard origin/main || git reset --hard origin/master || true
+            
+            echo "Dependencies installation..."
+            npm ci --omit=dev
+            cd api && npm ci --omit=dev && cd ..
+            
+            echo "Building application..."
+            npm run build
+            cd api && npm run build && cd ..
+            
+            echo "Setting up environment..."
+            # Ensure .env files exist with proper permissions
+            if [ ! -f api/.env ]; then
+              echo "Warning: api/.env not found. Using defaults from docker-compose."
+            fi
+            
+            echo "Stopping existing containers..."
+            docker-compose down 2>/dev/null || true
+            
+            echo "Building Docker images..."
+            docker-compose build --no-cache
+            
+            echo "Starting services..."
+            docker-compose up -d
+            
+            echo "Waiting for services to be ready..."
+            sleep 5
+            
+            echo "Running database migrations..."
+            docker-compose exec -T api npx prisma migrate deploy 2>/dev/null || true
+            
+            echo "================================"
+            echo "Deployment completed successfully!"
+            echo "================================"
+            echo ""
+            echo "Services running:"
+            docker-compose ps
+          EOF
+
+      - name: Health check
+        run: |
+          echo "Checking API health..."
+          for i in {1..10}; do
+            if curl -sf http://${{ env.VPS_HOST }}:4000/api/v1/health > /dev/null; then
+              echo "✓ API is healthy"
+              exit 0
+            fi
+            echo "Attempt $i failed, retrying in 2 seconds..."
+            sleep 2
+          done
+          echo "✗ API health check failed"
+          exit 1
+
+      - name: Verify deployment
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'EOF'
+            echo "Deployment verification:"
+            echo ""
+            echo "Directory contents:"
+            ls -la ${{ env.DEPLOY_PATH }} | head -20
+            echo ""
+            echo "Running services:"
+            docker-compose -f ${{ env.DEPLOY_PATH }}/docker-compose.yml ps
+            echo ""
+            echo "Recent logs (API):"
+            docker-compose -f ${{ env.DEPLOY_PATH }}/docker-compose.yml logs --tail=20 api 2>/dev/null || echo "No API logs"
+          EOF
+
+      - name: Cleanup SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
+
+  notify:
+    needs: [validate, deploy]
+    runs-on: ubuntu-latest
+    name: Notify Deployment Status
+    if: always()
+    steps:
+      - name: Deployment Status
+        run: |
+          if [ "${{ needs.deploy.result }}" == "success" ]; then
+            echo "✅ Deployment successful!"
+            echo "Application deployed to: http://189.72.188.201"
+            echo "Staging URL: http://staging.aaryacloud.com"
+          else
+            echo "❌ Deployment failed!"
+            echo "Please check the logs above for details."
+            exit 1
+          fi
