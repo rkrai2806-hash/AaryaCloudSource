@@ -573,7 +573,7 @@ router.get(
     const query = z
       .object({
         q: z.string().trim().max(160).optional(),
-        role: z.nativeEnum(Role).optional(),
+        role: z.nativeEnum(RoleEnum).optional(),
         sort: z.enum(["createdAt", "email", "name"]).default("createdAt"),
         order: z.enum(["asc", "desc"]).default("desc"),
       })
