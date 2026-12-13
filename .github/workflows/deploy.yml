@@ -98,31 +98,28 @@ jobs:
           echo "Repository ready for deployment!"
           REMOTESCRIPT
           
-          # Step 2: Create .env.production ON THE GITHUB RUNNER with expanded secrets
-          mkdir -p /tmp/deploy
-          cat > /tmp/deploy/.env.production << 'EOF'
+          # Step 2: Write .env.production via SSH with proper secret values
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} tee /var/www/staging.aaryacloud.com/AaryaCloudSource/.env.production > /dev/null << 'ENVFILE'
           NODE_ENV=production
           PORT=4000
           DATABASE_URL=postgresql://aaryacloud:aaryacloud@postgres:5432/aaryacloud?schema=public
-          ACCESS_TOKEN_SECRET=$ACCESS_TOKEN_SECRET
-          CORS_ORIGINS=$CORS_ORIGINS
+          ACCESS_TOKEN_SECRET=$(echo '${{ secrets.ACCESS_TOKEN_SECRET }}' | sed 's/[\/&]/\\&/g')
+          CORS_ORIGINS=$(echo '${{ secrets.CORS_ORIGINS }}' | sed 's/[\/&]/\\&/g')
           UPLOAD_DIR=/data/uploads
           MAX_UPLOAD_BYTES=5000000
           WEB_APP_URL=http://staging.aaryacloud.com
-          ADMIN_EMAIL=$ADMIN_EMAIL
-          ADMIN_PASSWORD=$ADMIN_PASSWORD
-          EOF
+          ADMIN_EMAIL=$(echo '${{ secrets.ADMIN_EMAIL }}' | sed 's/[\/&]/\\&/g')
+          ADMIN_PASSWORD=$(echo '${{ secrets.ADMIN_PASSWORD }}' | sed 's/[\/&]/\\&/g')
+          ENVFILE
           
-          # Step 3: Copy the file to VPS
-          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-            /tmp/deploy/.env.production \
-            ${{ env.VPS_USER }}@${{ env.VPS_HOST }}:/var/www/staging.aaryacloud.com/AaryaCloudSource/.env.production
-          
-          # Step 4: Start Docker Compose on VPS
+          # Step 3: Start Docker Compose on VPS
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'STARTDOCKER'
           cd /var/www/staging.aaryacloud.com/AaryaCloudSource
           
           echo "✅ .env.production deployed"
+          head -5 .env.production
+          
+          echo ""
           echo "Starting Docker services..."
           docker compose down 2>/dev/null || true
           docker compose build --no-cache
@@ -134,11 +131,10 @@ jobs:
           
           echo "✅ Deployment completed!"
           docker compose ps
+          echo ""
+          echo "API Health Check:"
           curl -s http://localhost:4000/api/v1/health || echo "API starting..."
           STARTDOCKER
-          
-          # Cleanup
-          rm -rf /tmp/deploy
 
       - name: Health check
         run: |
