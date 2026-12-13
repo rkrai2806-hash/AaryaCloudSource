@@ -1,4 +1,4 @@
-﻿name: Deploy to VPS
+name: Deploy to VPS
 
 on:
   push:
@@ -114,24 +114,24 @@ jobs:
           # Verify .env was created with secrets
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} bash << 'VERIFY'
           cd /var/www/staging.aaryacloud.com/AaryaCloudSource
-          echo "✅ .env.production content:"
+          echo "? .env.production content:"
           head -7 .env.production
           
           echo ""
           echo "Starting Docker services..."
-          docker-compose down 2>/dev/null || true
+          docker compose down 2>/dev/null || true
           
           # Source .env.production and start containers in same shell session
           . .env.production
-          docker-compose -f docker-compose.yml build --no-cache
-          docker-compose -f docker-compose.yml up -d
+          docker compose build --no-cache
+          docker compose up -d
           sleep 5
           
           echo "Running migrations..."
-          docker-compose exec -T api npx prisma migrate deploy 2>/dev/null || true
+          docker compose exec -T api npx prisma migrate deploy 2>/dev/null || true
           
-          echo "✅ Deployment completed!"
-          docker-compose ps
+          echo "? Deployment completed!"
+          docker compose ps
           curl -s http://localhost:4000/api/v1/health || echo "API starting..."
           VERIFY
 
