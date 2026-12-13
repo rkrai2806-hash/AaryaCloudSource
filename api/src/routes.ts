@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Role, TicketStatus } from "@prisma/client";
+import { Role, TicketStatus } from "@prisma/client";
 import type { Request } from "express";
 import { Router } from "express";
 import multer from "multer";

@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from "node:crypto";
 import type { CookieOptions, Request, Response } from "express";
-import type { Role } from "@prisma/client";
+import { Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
