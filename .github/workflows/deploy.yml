@@ -68,23 +68,7 @@ jobs:
           CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
           ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
-          SSH_DEPLOY_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
         run: |
-          # Create a local .env file for passing to remote
-          cat > /tmp/deploy_env.txt << 'LOCALEOF'
-          NODE_ENV=production
-          PORT=4000
-          DATABASE_URL=postgresql://aaryacloud:aaryacloud@postgres:5432/aaryacloud?schema=public
-          ACCESS_TOKEN_SECRET=${{ secrets.ACCESS_TOKEN_SECRET }}
-          CORS_ORIGINS=${{ secrets.CORS_ORIGINS }}
-          UPLOAD_DIR=/data/uploads
-          MAX_UPLOAD_BYTES=5000000
-          WEB_APP_URL=http://staging.aaryacloud.com
-          ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}
-          ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}
-          LOCALEOF
-          
-          # Send deployment script via stdin to avoid heredoc issues
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'REMOTESCRIPT'
           set -e
           DEPLOY_PATH="/var/www/staging.aaryacloud.com/AaryaCloudSource"
@@ -113,13 +97,27 @@ jobs:
           echo "Deployment completed!"
           REMOTESCRIPT
           
-          # Now copy .env file to VPS using SSH
-          cat /tmp/deploy_env.txt | ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} "cat > /var/www/staging.aaryacloud.com/AaryaCloudSource/.env.production"
+          # Now create .env.production with secrets directly
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} bash -c "cat > /var/www/staging.aaryacloud.com/AaryaCloudSource/.env.production" << ENV_INPUT
+          NODE_ENV=production
+          PORT=4000
+          DATABASE_URL=postgresql://aaryacloud:aaryacloud@postgres:5432/aaryacloud?schema=public
+          ACCESS_TOKEN_SECRET=${{ secrets.ACCESS_TOKEN_SECRET }}
+          CORS_ORIGINS=${{ secrets.CORS_ORIGINS }}
+          UPLOAD_DIR=/data/uploads
+          MAX_UPLOAD_BYTES=5000000
+          WEB_APP_URL=http://staging.aaryacloud.com
+          ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}
+          ENV_INPUT
           
-          # Start Docker with the .env file
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'STARTDOCKER'
+          # Verify .env was created with secrets
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} bash << 'VERIFY'
           cd /var/www/staging.aaryacloud.com/AaryaCloudSource
+          echo "✅ .env.production content:"
+          head -5 .env.production
           
+          echo ""
           echo "Starting Docker services..."
           docker-compose down 2>/dev/null || true
           docker-compose build --no-cache
@@ -131,9 +129,7 @@ jobs:
           
           echo "Deployment completed!"
           docker-compose ps
-          STARTDOCKER
-          
-          rm -f /tmp/deploy_env.txt
+          VERIFY
 
       - name: Health check
         run: |
