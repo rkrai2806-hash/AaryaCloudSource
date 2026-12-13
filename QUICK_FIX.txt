@@ -1,0 +1,123 @@
+╔════════════════════════════════════════════════════════════════════════════════╗
+║                  🚀 QUICK FIX FOR "SITE UNAVAILABLE" ERROR                  ║
+╚════════════════════════════════════════════════════════════════════════════════╝
+
+PROBLEM:
+  staging.aaryacloud.com shows "Site is unavailable"
+  
+CAUSE:
+  GitHub Actions SSH timeout prevented Nginx deployment
+  
+SOLUTION:
+  SSH to VPS and run the automated deployment script (1-2 minutes)
+
+═══════════════════════════════════════════════════════════════════════════════
+
+STEP 1: SSH TO VPS
+───────────────────────────────────────────────────────────────────────────────
+
+ssh root@189.72.188.201
+
+(Use your SSH key or password to connect)
+
+═══════════════════════════════════════════════════════════════════════════════
+
+STEP 2: NAVIGATE TO PROJECT
+───────────────────────────────────────────────────────────────────────────────
+
+cd /var/www/staging.aaryacloud.com/AaryaCloudSource
+
+═══════════════════════════════════════════════════════════════════════════════
+
+STEP 3: RUN DEPLOYMENT SCRIPT
+───────────────────────────────────────────────────────────────────────────────
+
+bash MANUAL_DEPLOYMENT.sh
+
+(This script will:
+  ✓ Pull latest Nginx configuration
+  ✓ Generate SSL certificates
+  ✓ Start Docker with Nginx + API + Database
+  ✓ Run database migrations
+  ✓ Show deployment status)
+
+═══════════════════════════════════════════════════════════════════════════════
+
+STEP 4: WAIT AND TEST
+───────────────────────────────────────────────────────────────────────────────
+
+Wait 10-15 seconds, then test:
+
+curl -k https://staging.aaryacloud.com/api/v1/health
+
+Expected response: JSON with server health info
+
+═══════════════════════════════════════════════════════════════════════════════
+
+TROUBLESHOOTING
+───────────────────────────────────────────────────────────────────────────────
+
+If the script fails:
+  1. Check the log: tail deployment.log
+  2. Try manual steps from DEPLOYMENT_INSTRUCTIONS.md
+  3. Check Docker status: docker compose ps
+  4. View logs: docker compose logs
+
+═══════════════════════════════════════════════════════════════════════════════
+
+AFTER DEPLOYMENT
+───────────────────────────────────────────────────────────────────────────────
+
+Your site will be accessible at:
+  
+  https://staging.aaryacloud.com                 (Main site)
+  https://staging.aaryacloud.com/api/v1/health   (API health)
+  https://189.72.188.201                         (IP address)
+
+(Accept the self-signed certificate warning - it's normal)
+
+═══════════════════════════════════════════════════════════════════════════════
+
+MANUAL STEPS (IF SCRIPT FAILS)
+───────────────────────────────────────────────────────────────────────────────
+
+cd /var/www/staging.aaryacloud.com/AaryaCloudSource
+git fetch origin main
+git reset --hard origin/main
+bash generate-ssl.sh
+docker compose down -v
+docker compose up -d
+sleep 10
+docker compose exec -T api npx prisma migrate deploy
+docker compose ps
+curl -k https://localhost/api/v1/health
+
+═══════════════════════════════════════════════════════════════════════════════
+
+FILES CREATED FOR YOU
+───────────────────────────────────────────────────────────────────────────────
+
+MANUAL_DEPLOYMENT.sh
+  → Fully automated deployment (what you'll run)
+
+DEPLOYMENT_INSTRUCTIONS.md
+  → Detailed guide with troubleshooting
+
+docker-compose.yml
+  → Updated with Nginx service
+
+nginx.conf
+  → Reverse proxy configuration
+
+generate-ssl.sh
+  → SSL certificate generation
+
+═══════════════════════════════════════════════════════════════════════════════
+
+THAT'S IT!
+
+Just SSH and run: bash MANUAL_DEPLOYMENT.sh
+
+Your site will be live in 1-2 minutes! 🎉
+
+═══════════════════════════════════════════════════════════════════════════════
