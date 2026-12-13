@@ -67,9 +67,19 @@ jobs:
           fi
 
       - name: Deploy application
+        env:
+          ACCESS_TOKEN_SECRET: ${{ secrets.ACCESS_TOKEN_SECRET || 'dev-secret-key-change-in-production-minimum-32-chars' }}
+          CORS_ORIGINS: ${{ secrets.CORS_ORIGINS || 'http://localhost:3000,http://staging.aaryacloud.com' }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL || '' }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD || '' }}
         run: |
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'EOF'
             set -e
+            
+            export ACCESS_TOKEN_SECRET="${{ env.ACCESS_TOKEN_SECRET }}"
+            export CORS_ORIGINS="${{ env.CORS_ORIGINS }}"
+            export ADMIN_EMAIL="${{ env.ADMIN_EMAIL }}"
+            export ADMIN_PASSWORD="${{ env.ADMIN_PASSWORD }}"
             
             echo "================================"
             echo "Starting deployment..."
@@ -102,32 +112,43 @@ jobs:
             cd api && npm run build && cd ..
             
             echo "Setting up environment..."
-            # Ensure .env files exist with proper permissions
-            if [ ! -f api/.env ]; then
-              echo "Warning: api/.env not found. Using defaults from docker-compose."
-            fi
+            # Create .env file for Docker Compose with required variables
+            cat > .env.production << ENVEOF
+NODE_ENV=production
+PORT=4000
+DATABASE_URL=postgresql://aaryacloud:aaryacloud@postgres:5432/aaryacloud?schema=public
+ACCESS_TOKEN_SECRET=$ACCESS_TOKEN_SECRET
+CORS_ORIGINS=$CORS_ORIGINS
+UPLOAD_DIR=/data/uploads
+MAX_UPLOAD_BYTES=5000000
+WEB_APP_URL=http://staging.aaryacloud.com
+ADMIN_EMAIL=$ADMIN_EMAIL
+ADMIN_PASSWORD=$ADMIN_PASSWORD
+ENVEOF
+            
+            echo "Environment file created with secrets"
             
             echo "Stopping existing containers..."
             docker-compose down 2>/dev/null || true
             
             echo "Building Docker images..."
-            docker-compose build --no-cache
+            docker-compose --env-file .env.production build --no-cache
             
             echo "Starting services..."
-            docker-compose up -d
+            docker-compose --env-file .env.production up -d
             
             echo "Waiting for services to be ready..."
             sleep 5
             
             echo "Running database migrations..."
-            docker-compose exec -T api npx prisma migrate deploy 2>/dev/null || true
+            docker-compose --env-file .env.production exec -T api npx prisma migrate deploy 2>/dev/null || true
             
             echo "================================"
             echo "Deployment completed successfully!"
             echo "================================"
             echo ""
             echo "Services running:"
-            docker-compose ps
+            docker-compose --env-file .env.production ps
           EOF
 
       - name: Health check
@@ -147,16 +168,17 @@ jobs:
       - name: Verify deployment
         run: |
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'EOF'
+            cd ${{ env.DEPLOY_PATH }}
             echo "Deployment verification:"
             echo ""
             echo "Directory contents:"
-            ls -la ${{ env.DEPLOY_PATH }} | head -20
+            ls -la | head -20
             echo ""
             echo "Running services:"
-            docker-compose -f ${{ env.DEPLOY_PATH }}/docker-compose.yml ps
+            docker-compose --env-file .env.production ps
             echo ""
             echo "Recent logs (API):"
-            docker-compose -f ${{ env.DEPLOY_PATH }}/docker-compose.yml logs --tail=20 api 2>/dev/null || echo "No API logs"
+            docker-compose --env-file .env.production logs --tail=20 api 2>/dev/null || echo "No API logs"
           EOF
 
       - name: Cleanup SSH key
