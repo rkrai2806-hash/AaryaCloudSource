@@ -155,10 +155,12 @@ __EOF__
           REMOTESCRIPT
 
       - name: Health check
+        env:
+          VPS_HOST: ${{ env.VPS_HOST }}
         run: |
           echo "Checking API health..."
           for i in {1..10}; do
-            if curl -sf http://${{ env.VPS_HOST }}:4000/api/v1/health > /dev/null; then
+            if curl -sf http://$VPS_HOST:4000/api/v1/health > /dev/null; then
               echo "✓ API is healthy"
               exit 0
             fi
@@ -169,8 +171,12 @@ __EOF__
           exit 1
 
       - name: Verify deployment
+        env:
+          VPS_USER: ${{ env.VPS_USER }}
+          VPS_HOST: ${{ env.VPS_HOST }}
+          DEPLOY_PATH: ${{ env.DEPLOY_PATH }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'VERIFYSCRIPT'
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null $VPS_USER@$VPS_HOST << 'VERIFYSCRIPT'
             cd $DEPLOY_PATH
             echo "Deployment verification:"
             echo ""
