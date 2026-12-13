@@ -98,31 +98,29 @@ jobs:
           echo "Repository ready for deployment!"
           REMOTESCRIPT
           
-          # Step 2: Write .env.production via SSH with proper secret values
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} tee /var/www/staging.aaryacloud.com/AaryaCloudSource/.env.production > /dev/null << 'ENVFILE'
+          # Step 2: Write .env (not .env.production) via SSH tee
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} tee /var/www/staging.aaryacloud.com/AaryaCloudSource/.env > /dev/null << 'ENVFILE'
           NODE_ENV=production
           PORT=4000
           DATABASE_URL=postgresql://aaryacloud:aaryacloud@postgres:5432/aaryacloud?schema=public
-          ACCESS_TOKEN_SECRET=$(echo '${{ secrets.ACCESS_TOKEN_SECRET }}' | sed 's/[\/&]/\\&/g')
-          CORS_ORIGINS=$(echo '${{ secrets.CORS_ORIGINS }}' | sed 's/[\/&]/\\&/g')
+          ACCESS_TOKEN_SECRET=${{ secrets.ACCESS_TOKEN_SECRET }}
+          CORS_ORIGINS=${{ secrets.CORS_ORIGINS }}
           UPLOAD_DIR=/data/uploads
           MAX_UPLOAD_BYTES=5000000
           WEB_APP_URL=http://staging.aaryacloud.com
-          ADMIN_EMAIL=$(echo '${{ secrets.ADMIN_EMAIL }}' | sed 's/[\/&]/\\&/g')
-          ADMIN_PASSWORD=$(echo '${{ secrets.ADMIN_PASSWORD }}' | sed 's/[\/&]/\\&/g')
+          ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}
           ENVFILE
           
           # Step 3: Start Docker Compose on VPS
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'STARTDOCKER'
           cd /var/www/staging.aaryacloud.com/AaryaCloudSource
           
-          echo "✅ .env.production deployed"
-          head -5 .env.production
+          echo "✅ .env deployed with secrets"
+          echo "Stopping old containers..."
+          docker compose down -v 2>/dev/null || true
           
-          echo ""
-          echo "Starting Docker services..."
-          docker compose down 2>/dev/null || true
-          docker compose build --no-cache
+          echo "Starting fresh deployment..."
           docker compose up -d
           sleep 5
           
@@ -133,7 +131,7 @@ jobs:
           docker compose ps
           echo ""
           echo "API Health Check:"
-          curl -s http://localhost:4000/api/v1/health || echo "API starting..."
+          curl -s http://localhost:4000/api/v1/health || echo "API initializing..."
           STARTDOCKER
 
       - name: Health check
