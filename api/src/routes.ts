@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { Role, TicketStatus } from "@prisma/client";
+import pkg from "@prisma/client";
 import type { Request } from "express";
 import { Router } from "express";
 import multer from "multer";
@@ -10,6 +10,8 @@ import { config } from "./config.js";
 import { prisma } from "./db.js";
 import { authRoutes, requireAuth, requireRole } from "./auth.js";
 import { asyncRoute, HttpError } from "./http.js";
+
+const { Role, TicketStatus } = pkg;
 
 const uuid = z.string().uuid();
 const ticketStatuses = ["OPEN", "MATCHING", "IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;

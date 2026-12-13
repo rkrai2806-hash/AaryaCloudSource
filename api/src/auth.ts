@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from "node:crypto";
 import type { CookieOptions, Request, Response } from "express";
-import { Role } from "@prisma/client";
+import pkg from "@prisma/client";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
@@ -9,6 +9,8 @@ import { config, isProduction } from "./config.js";
 import { prisma } from "./db.js";
 import { asyncRoute, HttpError } from "./http.js";
 import { loginSchema, signupSchema } from "./validation.js";
+
+const { Role } = pkg;
 
 const accessCookie = "ac_access";
 const refreshCookie = "ac_refresh";
