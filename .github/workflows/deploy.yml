@@ -72,22 +72,25 @@ jobs:
           CORS_ORIGINS: ${{ secrets.CORS_ORIGINS || 'http://localhost:3000,http://staging.aaryacloud.com' }}
           ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL || '' }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD || '' }}
+          VPS_USER: ${{ env.VPS_USER }}
+          VPS_HOST: ${{ env.VPS_HOST }}
+          DEPLOY_PATH: ${{ env.DEPLOY_PATH }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'EOF'
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null $VPS_USER@$VPS_HOST << 'REMOTESCRIPT'
             set -e
             
-            export ACCESS_TOKEN_SECRET="${{ env.ACCESS_TOKEN_SECRET }}"
-            export CORS_ORIGINS="${{ env.CORS_ORIGINS }}"
-            export ADMIN_EMAIL="${{ env.ADMIN_EMAIL }}"
-            export ADMIN_PASSWORD="${{ env.ADMIN_PASSWORD }}"
+            export ACCESS_TOKEN_SECRET="$ACCESS_TOKEN_SECRET"
+            export CORS_ORIGINS="$CORS_ORIGINS"
+            export ADMIN_EMAIL="$ADMIN_EMAIL"
+            export ADMIN_PASSWORD="$ADMIN_PASSWORD"
             
             echo "================================"
             echo "Starting deployment..."
             echo "================================"
             
             # Ensure deployment directory exists
-            mkdir -p ${{ env.DEPLOY_PATH }}
-            cd ${{ env.DEPLOY_PATH }}
+            mkdir -p $DEPLOY_PATH
+            cd $DEPLOY_PATH
             
             # Git operations
             if [ ! -d .git ]; then
@@ -113,7 +116,7 @@ jobs:
             
             echo "Setting up environment..."
             # Create .env file for Docker Compose with required variables
-            cat > .env.production << ENVEOF
+            cat > .env.production << 'ENVEOF'
 NODE_ENV=production
 PORT=4000
 DATABASE_URL=postgresql://aaryacloud:aaryacloud@postgres:5432/aaryacloud?schema=public
@@ -149,7 +152,7 @@ ENVEOF
             echo ""
             echo "Services running:"
             docker-compose --env-file .env.production ps
-          EOF
+          REMOTESCRIPT
 
       - name: Health check
         run: |
@@ -167,8 +170,8 @@ ENVEOF
 
       - name: Verify deployment
         run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'EOF'
-            cd ${{ env.DEPLOY_PATH }}
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'VERIFYSCRIPT'
+            cd $DEPLOY_PATH
             echo "Deployment verification:"
             echo ""
             echo "Directory contents:"
@@ -179,7 +182,7 @@ ENVEOF
             echo ""
             echo "Recent logs (API):"
             docker-compose --env-file .env.production logs --tail=20 api 2>/dev/null || echo "No API logs"
-          EOF
+          VERIFYSCRIPT
 
       - name: Cleanup SSH key
         if: always()
