@@ -69,6 +69,7 @@ jobs:
           ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
+          # Step 1: Clone/update repository on VPS
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'REMOTESCRIPT'
           set -e
           DEPLOY_PATH="/var/www/staging.aaryacloud.com/AaryaCloudSource"
@@ -94,35 +95,36 @@ jobs:
           cd api && npm run build 2>&1 || true
           cd ..
           
-          echo "Deployment completed!"
+          echo "Repository ready for deployment!"
           REMOTESCRIPT
           
-          # Now create .env.production with secrets directly
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} bash -c "cat > /var/www/staging.aaryacloud.com/AaryaCloudSource/.env.production" << ENV_INPUT
+          # Step 2: Create .env.production ON THE GITHUB RUNNER with expanded secrets
+          mkdir -p /tmp/deploy
+          cat > /tmp/deploy/.env.production << 'EOF'
           NODE_ENV=production
           PORT=4000
           DATABASE_URL=postgresql://aaryacloud:aaryacloud@postgres:5432/aaryacloud?schema=public
-          ACCESS_TOKEN_SECRET=${{ secrets.ACCESS_TOKEN_SECRET }}
-          CORS_ORIGINS=${{ secrets.CORS_ORIGINS }}
+          ACCESS_TOKEN_SECRET=$ACCESS_TOKEN_SECRET
+          CORS_ORIGINS=$CORS_ORIGINS
           UPLOAD_DIR=/data/uploads
           MAX_UPLOAD_BYTES=5000000
           WEB_APP_URL=http://staging.aaryacloud.com
-          ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}
-          ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}
-          ENV_INPUT
+          ADMIN_EMAIL=$ADMIN_EMAIL
+          ADMIN_PASSWORD=$ADMIN_PASSWORD
+          EOF
           
-          # Verify .env was created with secrets
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} bash << 'VERIFY'
+          # Step 3: Copy the file to VPS
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            /tmp/deploy/.env.production \
+            ${{ env.VPS_USER }}@${{ env.VPS_HOST }}:/var/www/staging.aaryacloud.com/AaryaCloudSource/.env.production
+          
+          # Step 4: Start Docker Compose on VPS
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'STARTDOCKER'
           cd /var/www/staging.aaryacloud.com/AaryaCloudSource
-          echo "? .env.production content:"
-          head -7 .env.production
           
-          echo ""
+          echo "✅ .env.production deployed"
           echo "Starting Docker services..."
           docker compose down 2>/dev/null || true
-          
-          # Source .env.production and start containers in same shell session
-          . .env.production
           docker compose build --no-cache
           docker compose up -d
           sleep 5
@@ -130,10 +132,13 @@ jobs:
           echo "Running migrations..."
           docker compose exec -T api npx prisma migrate deploy 2>/dev/null || true
           
-          echo "? Deployment completed!"
+          echo "✅ Deployment completed!"
           docker compose ps
           curl -s http://localhost:4000/api/v1/health || echo "API starting..."
-          VERIFY
+          STARTDOCKER
+          
+          # Cleanup
+          rm -rf /tmp/deploy
 
       - name: Health check
         run: |
