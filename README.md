@@ -137,7 +137,7 @@ Open `http://localhost:3000`. To run the API and PostgreSQL together in Docker, 
 | `DATABASE_URL` | Yes | PostgreSQL connection |
 | `ACCESS_TOKEN_SECRET` | Yes | JWT signing secret; use a random 256-bit+ secret |
 | `CORS_ORIGINS` | Yes | Comma-separated exact frontend origins |
-| `NODE_ENV`, `PORT` | No | Runtime mode and API port |
+| `NODE_ENV`, `HOST`, `PORT` | No | Runtime mode, API bind address (default `0.0.0.0`), and API port |
 | `SMTP_URL`, `MAIL_FROM` | Production recovery | Reset-password mail transport and sender |
 | `WEB_APP_URL` | No | Password reset link origin |
 | `UPLOAD_DIR`, `MAX_UPLOAD_BYTES` | No | Local upload storage and size limit |

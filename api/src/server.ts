@@ -46,7 +46,7 @@ app.use((_request, response) => {
 });
 app.use(errorHandler);
 
-const server = app.listen(config.PORT, () => {
+const server = app.listen(config.PORT, config.HOST, () => {
   console.log(`Aaryacloud API listening on port ${config.PORT}`);
 });
 
