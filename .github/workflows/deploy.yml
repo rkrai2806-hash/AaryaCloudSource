@@ -89,8 +89,8 @@ jobs:
             git reset --hard origin/main || git reset --hard origin/master || true
             
             echo "Dependencies installation..."
-            npm ci --omit=dev
-            cd api && npm ci --omit=dev && cd ..
+            npm ci
+            cd api && npm ci && cd ..
             
             echo "Building application..."
             npm run build
