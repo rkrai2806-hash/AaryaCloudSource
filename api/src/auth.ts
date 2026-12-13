@@ -1,5 +1,6 @@
 import { randomBytes, createHash } from "node:crypto";
 import type { CookieOptions, Request, Response } from "express";
+import type { Role } from "@prisma/client";
 import pkg from "@prisma/client";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -10,7 +11,7 @@ import { prisma } from "./db.js";
 import { asyncRoute, HttpError } from "./http.js";
 import { loginSchema, signupSchema } from "./validation.js";
 
-const { Role } = pkg;
+const { Role: RoleEnum } = pkg;
 
 const accessCookie = "ac_access";
 const refreshCookie = "ac_refresh";
@@ -89,7 +90,7 @@ export function requireAuth(request: Request, _response: Response, next: (error?
     if (
       typeof payload === "string" ||
       typeof payload.sub !== "string" ||
-      !Object.values(Role).includes(payload.role as Role)
+      !Object.values(RoleEnum).includes(payload.role as Role)
     ) {
       throw new Error("Invalid token claims.");
     }

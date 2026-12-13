@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import type { Role, TicketStatus } from "@prisma/client";
 import pkg from "@prisma/client";
 import type { Request } from "express";
 import { Router } from "express";
@@ -11,7 +12,7 @@ import { prisma } from "./db.js";
 import { authRoutes, requireAuth, requireRole } from "./auth.js";
 import { asyncRoute, HttpError } from "./http.js";
 
-const { Role, TicketStatus } = pkg;
+const { Role: RoleEnum, TicketStatus: TicketStatusEnum } = pkg;
 
 const uuid = z.string().uuid();
 const ticketStatuses = ["OPEN", "MATCHING", "IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;
@@ -78,7 +79,7 @@ function assertTicketAccess(
   userId: string,
   role: Role,
 ) {
-  if (role !== Role.ADMIN && ticket.ownerId !== userId) {
+  if (role !== RoleEnum.ADMIN && ticket.ownerId !== userId) {
     throw new HttpError(404, "Ticket not found.", "NOT_FOUND");
   }
 }
@@ -169,7 +170,7 @@ router.get(
   requireAuth,
   asyncRoute(async (request, response) => {
     const ndas = await prisma.ndaAgreement.findMany({
-      where: request.auth!.role === Role.ADMIN ? {} : { userId: request.auth!.userId },
+      where: request.auth!.role === RoleEnum.ADMIN ? {} : { userId: request.auth!.userId },
       orderBy: { signedAt: "desc" },
       select: {
         id: true,
@@ -187,9 +188,9 @@ router.get(
 router.post(
   "/tickets",
   requireAuth,
-  requireRole(Role.CLIENT, Role.ADMIN),
+  requireRole(RoleEnum.CLIENT, RoleEnum.ADMIN),
   asyncRoute(async (request, response) => {
-    if (request.auth!.role !== Role.ADMIN) {
+    if (request.auth!.role !== RoleEnum.ADMIN) {
       const signedNda = await prisma.ndaAgreement.findFirst({
         where: { userId: request.auth!.userId },
         select: { id: true },
@@ -232,7 +233,7 @@ router.get(
     });
     const query = querySchema.parse(request.query);
     const where = {
-      ...(request.auth!.role === Role.ADMIN ? {} : { ownerId: request.auth!.userId }),
+      ...(request.auth!.role === RoleEnum.ADMIN ? {} : { ownerId: request.auth!.userId }),
       ...(query.status ? { status: query.status as TicketStatus } : {}),
       ...(query.industry ? { industry: query.industry } : {}),
       ...(query.domain ? { domain: query.domain } : {}),
@@ -285,7 +286,7 @@ router.get(
 router.patch(
   "/tickets/:id",
   requireAuth,
-  requireRole(Role.CLIENT, Role.ADMIN),
+  requireRole(RoleEnum.CLIENT, RoleEnum.ADMIN),
   asyncRoute(async (request, response) => {
     const id = uuid.parse(request.params.id);
     const current = await prisma.ticket.findUnique({ where: { id }, select: { ownerId: true, status: true } });
@@ -299,7 +300,7 @@ router.patch(
         status: z.enum(ticketStatuses).optional(),
       })
       .parse(request.body);
-    if (request.auth!.role !== Role.ADMIN && input.status) {
+    if (request.auth!.role !== RoleEnum.ADMIN && input.status) {
       throw new HttpError(403, "Only administrators can change ticket status.", "FORBIDDEN");
     }
     if (Object.keys(input).length === 0) {
@@ -313,13 +314,13 @@ router.patch(
 router.delete(
   "/tickets/:id",
   requireAuth,
-  requireRole(Role.CLIENT, Role.ADMIN),
+  requireRole(RoleEnum.CLIENT, RoleEnum.ADMIN),
   asyncRoute(async (request, response) => {
     const id = uuid.parse(request.params.id);
     const ticket = await prisma.ticket.findUnique({ where: { id }, select: { ownerId: true, status: true } });
     if (!ticket) throw new HttpError(404, "Ticket not found.", "NOT_FOUND");
     assertTicketAccess(ticket, request.auth!.userId, request.auth!.role);
-    if (ticket.status !== TicketStatus.OPEN && request.auth!.role !== Role.ADMIN) {
+    if (ticket.status !== TicketStatusEnum.OPEN && request.auth!.role !== RoleEnum.ADMIN) {
       throw new HttpError(409, "Only open tickets can be deleted.", "TICKET_NOT_OPEN");
     }
     await prisma.ticket.delete({ where: { id } });
@@ -343,10 +344,10 @@ router.get(
       })
       .parse(request.query);
     const where = {
-      ...(request.auth!.role === Role.ADMIN ? {} : { verified: true }),
+      ...(request.auth!.role === RoleEnum.ADMIN ? {} : { verified: true }),
       ...(query.mastery ? { mastery: query.mastery } : {}),
       ...(query.workMode ? { workMode: query.workMode } : {}),
-      ...(request.auth!.role === Role.ADMIN && query.verified
+      ...(request.auth!.role === RoleEnum.ADMIN && query.verified
         ? { verified: query.verified === "true" }
         : {}),
       ...(query.q
@@ -377,7 +378,7 @@ router.get(
 router.get(
   "/engineers/me",
   requireAuth,
-  requireRole(Role.ENGINEER),
+  requireRole(RoleEnum.ENGINEER),
   asyncRoute(async (request, response) => {
     const profile = await prisma.engineerProfile.findUnique({
       where: { userId: request.auth!.userId },
@@ -389,7 +390,7 @@ router.get(
 router.put(
   "/engineers/me",
   requireAuth,
-  requireRole(Role.ENGINEER),
+  requireRole(RoleEnum.ENGINEER),
   asyncRoute(async (request, response) => {
     const input = engineerSchema.parse(request.body);
     const profile = await prisma.engineerProfile.upsert({
@@ -415,7 +416,7 @@ router.put(
 router.patch(
   "/engineers/:id/verification",
   requireAuth,
-  requireRole(Role.ADMIN),
+  requireRole(RoleEnum.ADMIN),
   asyncRoute(async (request, response) => {
     const id = uuid.parse(request.params.id);
     const input = z.object({ verified: z.boolean() }).parse(request.body);
@@ -430,7 +431,7 @@ router.patch(
 router.post(
   "/tickets/:id/engagements",
   requireAuth,
-  requireRole(Role.ADMIN),
+  requireRole(RoleEnum.ADMIN),
   asyncRoute(async (request, response) => {
     const ticketId = uuid.parse(request.params.id);
     const input = z.object({ engineerProfileId: uuid }).parse(request.body);
@@ -556,7 +557,7 @@ router.get(
   asyncRoute(async (request, response) => {
     const id = uuid.parse(request.params.id);
     const record = await prisma.upload.findUnique({ where: { id } });
-    if (!record || (record.userId !== request.auth!.userId && request.auth!.role !== Role.ADMIN)) {
+    if (!record || (record.userId !== request.auth!.userId && request.auth!.role !== RoleEnum.ADMIN)) {
       throw new HttpError(404, "File not found.", "NOT_FOUND");
     }
     response.download(join(config.UPLOAD_DIR, record.storageKey), record.originalName);
@@ -566,7 +567,7 @@ router.get(
 router.get(
   "/admin/users",
   requireAuth,
-  requireRole(Role.ADMIN),
+  requireRole(RoleEnum.ADMIN),
   asyncRoute(async (request, response) => {
     const { page, pageSize } = getPagination(request);
     const query = z
@@ -604,3 +605,4 @@ router.get(
     });
   }),
 );
+
