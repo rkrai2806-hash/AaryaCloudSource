@@ -11,7 +11,6 @@ env:
   VPS_HOST: 189.72.188.201
   VPS_USER: root
   DEPLOY_PATH: /var/www/staging.aaryacloud.com/AaryaCloudSource
-  REGISTRY: ghcr.io
 
 jobs:
   validate:
@@ -65,32 +64,31 @@ jobs:
 
       - name: Deploy application
         env:
-          ACCESS_TOKEN_SECRET: ${{ secrets.ACCESS_TOKEN_SECRET || 'dev-secret-key-change-in-production-minimum-32-chars' }}
-          CORS_ORIGINS: ${{ secrets.CORS_ORIGINS || 'http://localhost:3000,http://staging.aaryacloud.com' }}
-          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL || '' }}
-          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD || '' }}
+          ACCESS_TOKEN_SECRET: ${{ secrets.ACCESS_TOKEN_SECRET }}
+          CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'REMOTESCRIPT'
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} bash << EOF
           set -e
           
-          export ACCESS_TOKEN_SECRET="$ACCESS_TOKEN_SECRET"
-          export CORS_ORIGINS="$CORS_ORIGINS"
-          export ADMIN_EMAIL="$ADMIN_EMAIL"
-          export ADMIN_PASSWORD="$ADMIN_PASSWORD"
-          
           DEPLOY_PATH="/var/www/staging.aaryacloud.com/AaryaCloudSource"
+          ACCESS_TOKEN_SECRET="${{ secrets.ACCESS_TOKEN_SECRET }}"
+          CORS_ORIGINS="${{ secrets.CORS_ORIGINS }}"
+          ADMIN_EMAIL="${{ secrets.ADMIN_EMAIL }}"
+          ADMIN_PASSWORD="${{ secrets.ADMIN_PASSWORD }}"
           
           echo "Starting deployment..."
-          mkdir -p $DEPLOY_PATH
-          cd $DEPLOY_PATH
+          mkdir -p \$DEPLOY_PATH
+          cd \$DEPLOY_PATH
           
           if [ ! -d .git ]; then
             git init
             git remote add origin https://github.com/rkrai2806-hash/AaryaCloudSource.git
           fi
           
-          git fetch origin
-          git reset --hard origin/main || git reset --hard origin/master || true
+          git fetch origin main
+          git reset --hard origin/main || true
           
           echo "Installing dependencies..."
           npm ci
@@ -100,36 +98,35 @@ jobs:
           npm run build
           cd api && npm run build && cd ..
           
-          echo "Creating environment file..."
+          echo "Creating .env.production with secrets..."
           cat > .env.production << 'ENVEOF'
-          NODE_ENV=production
-          PORT=4000
-          DATABASE_URL=postgresql://aaryacloud:aaryacloud@postgres:5432/aaryacloud?schema=public
-          ACCESS_TOKEN_SECRET=$ACCESS_TOKEN_SECRET
-          CORS_ORIGINS=$CORS_ORIGINS
-          UPLOAD_DIR=/data/uploads
-          MAX_UPLOAD_BYTES=5000000
-          WEB_APP_URL=http://staging.aaryacloud.com
-          ADMIN_EMAIL=$ADMIN_EMAIL
-          ADMIN_PASSWORD=$ADMIN_PASSWORD
-          ENVEOF
+NODE_ENV=production
+PORT=4000
+DATABASE_URL=postgresql://aaryacloud:aaryacloud@postgres:5432/aaryacloud?schema=public
+ACCESS_TOKEN_SECRET=$ACCESS_TOKEN_SECRET
+CORS_ORIGINS=$CORS_ORIGINS
+UPLOAD_DIR=/data/uploads
+MAX_UPLOAD_BYTES=5000000
+WEB_APP_URL=http://staging.aaryacloud.com
+ADMIN_EMAIL=$ADMIN_EMAIL
+ADMIN_PASSWORD=$ADMIN_PASSWORD
+ENVEOF
           
           echo "Starting Docker services..."
           docker-compose down 2>/dev/null || true
-          docker-compose --env-file .env.production build --no-cache
-          docker-compose --env-file .env.production up -d
+          docker-compose build --no-cache
+          docker-compose up -d
           sleep 5
           
           echo "Running migrations..."
-          docker-compose --env-file .env.production exec -T api npx prisma migrate deploy 2>/dev/null || true
+          docker-compose exec -T api npx prisma migrate deploy 2>/dev/null || true
           
           echo "Deployment completed!"
-          docker-compose --env-file .env.production ps
-          REMOTESCRIPT
+          docker-compose ps
+          EOF
 
       - name: Health check
         run: |
-          echo "Checking API health..."
           for i in {1..10}; do
             if curl -sf http://${{ env.VPS_HOST }}:4000/api/v1/health > /dev/null; then
               echo "API is healthy"
@@ -146,7 +143,7 @@ jobs:
   notify:
     needs: [validate, deploy]
     runs-on: ubuntu-latest
-    name: Notify Deployment Status
+    name: Notify Status
     if: always()
     steps:
       - name: Deployment Status
