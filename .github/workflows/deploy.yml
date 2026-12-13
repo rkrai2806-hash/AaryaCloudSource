@@ -116,7 +116,7 @@ jobs:
             
             echo "Setting up environment..."
             # Create .env file for Docker Compose with required variables
-            cat > .env.production << 'ENVEOF'
+            cat > .env.production << __EOF__
 NODE_ENV=production
 PORT=4000
 DATABASE_URL=postgresql://aaryacloud:aaryacloud@postgres:5432/aaryacloud?schema=public
@@ -127,7 +127,7 @@ MAX_UPLOAD_BYTES=5000000
 WEB_APP_URL=http://staging.aaryacloud.com
 ADMIN_EMAIL=$ADMIN_EMAIL
 ADMIN_PASSWORD=$ADMIN_PASSWORD
-ENVEOF
+__EOF__
             
             echo "Environment file created with secrets"
             
