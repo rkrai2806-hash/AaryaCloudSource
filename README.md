@@ -2,6 +2,11 @@
 
 Responsive recreation of the supplied Aaryacloud prototype, extended with account management and a separately deployable REST API.
 
+## Site entry points
+
+- `/` serves the AaryaCloud public landing-page prototype.
+- `/portal` opens the existing client, talent, and command-center portal, linked from the landing-page navigation as **Aaryacloud Portal**.
+
 ## 1. Requirements analysis
 
 The supplied prototype is one portal with three primary screens:
