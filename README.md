@@ -6,6 +6,7 @@ Responsive recreation of the supplied Aaryacloud prototype, extended with accoun
 
 - `/` serves the AaryaCloud public landing-page prototype.
 - `/portal` opens the existing client, talent, and command-center portal, linked from the landing-page navigation as **Aaryacloud Portal**.
+- The public site's visual theme is in `public/landing-theme.css`; the prototype's enquiry and AI forms remain unconnected.
 
 ## 1. Requirements analysis
 

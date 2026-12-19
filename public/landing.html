@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>AaryaCloud — Technology. Intelligence. People.</title>
-<meta name="claude:search" content="Frontend prototype of the AaryaCloud website: enterprise IT services (12 categories with their own pages), software products including the upcoming Aarya RealtyOS, a managed IT talent network, industries, contact, and a shared Aarya AI assistant with a floating chatbot. Navy, blue and teal enterprise look.">
+<meta name="description" content="Explore AaryaCloud's IT services, intelligent software and technology talent network.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -71,9 +71,11 @@ footer h4{color:#fff;margin:0 0 8px;font-size:14px}footer a{display:block;paddin
 @media (max-width:900px){#menu{display:block}nav ul{display:none;position:absolute;top:64px;left:0;right:0;background:var(--bg);border-bottom:1px solid var(--line);flex-direction:column;padding:8px 20px;max-height:80vh;overflow-y:auto}nav ul.open{display:flex}.dd{position:static;display:block;border:0;box-shadow:none;padding:0 0 0 12px}.hero .wrap{grid-template-columns:1fr}nav .btn{display:inline-block}.hist{width:120px}}
 @media (max-width:600px){.panel,.panel.exp{inset:0;width:auto;height:auto;max-height:none;border-radius:0;padding-top:env(safe-area-inset-top,0px)}#pexp{display:none}.fab{padding-right:12px}#homeAI.started .ws{height:200px}.hist{display:none}}
 @media (prefers-reduced-motion:no-preference){.btn{transition:background .15s}}
-</style></head><body>
+</style>
+<link rel="stylesheet" href="/landing-theme.css">
+</head><body>
 <header><div class="wrap nav">
-<a class="logo" href="#" aria-label="AaryaCloud home"><span class="mark">AC</span><span>Aarya<b>Cloud</b></span></a>
+<a class="logo" href="#" aria-label="AaryaCloud home"><img src="/aaryacloud-logo.webp" alt="AaryaCloud" width="299" height="79"></a>
 <button id="menu" type="button" aria-expanded="false" aria-controls="mainnav">Menu</button>
 <nav aria-label="Main"><ul id="mainnav">
 <li><button type="button">Products</button><div class="dd"><a href="#product-realtyos">Aarya RealtyOS</a><a href="#products">All products</a><a href="#division-software">Software and AI automation</a></div></li>
@@ -87,25 +89,27 @@ footer h4{color:#fff;margin:0 0 8px;font-size:14px}footer a{display:block;paddin
 </ul></nav></div></header>
 
 <main id="home">
-<div class="hero"><div class="wrap"><div>
-<h1>Your Technology Partner. For Every Business Challenge.</h1>
-<p>Enterprise IT services, intelligent software, AI automation and expert technology talent — all in one place.</p>
-<div class="row"><a class="btn" href="#" data-flow="solution">Find an IT Solution</a><a class="btn alt" href="#talent">Join Talent Network</a></div>
-</div><div class="art" id="heroArt"></div></div></div>
+<div class="hero"><div class="wrap"><div class="hero-copy">
+<span class="eyebrow">Technology. Intelligence. People.</span>
+<h1>Better technology.<br><span>Brighter possibilities.</span></h1>
+<p>Bring your next idea to life with the right technology, intelligent solutions and people by your side.</p>
+<div class="row"><a class="btn" href="#services">Explore our services <span aria-hidden="true">↗</span></a><a class="btn alt" href="/portal">Visit Aaryacloud Portal <span aria-hidden="true">↗</span></a></div>
+</div><div class="hero-visual" aria-hidden="true"><div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div><div class="hero-core"><span>A</span></div><div class="visual-label label-top">INTELLIGENCE <span>✳</span></div><div class="visual-label label-bottom">MADE FOR WHAT'S NEXT <span>↗</span></div><div class="visual-index">01 / 03 <span>TECHNOLOGY WITH PURPOSE</span></div></div></div><div class="wrap hero-bottom"><span>YOUR TECHNOLOGY PARTNER</span><span>STRATEGY &nbsp; / &nbsp; SOLUTIONS &nbsp; / &nbsp; PEOPLE</span></div></div>
+<div class="capability-strip"><div class="wrap"><span>WHAT WE BRING TOGETHER</span><a href="#division-enterprise">Enterprise IT <span>↗</span></a><a href="#division-software">Software &amp; AI <span>↗</span></a><a href="#division-talent">Technology talent <span>↗</span></a></div></div>
 <div class="wrap" id="ask"><div class="aihome" id="homeAI">
 <div class="ahead"><span class="bot" aria-hidden="true">A</span><div><h2>Aarya AI – Your Intelligent Technology Assistant</h2><p>Tell us what you need. Discover the right IT solutions, technology products and expert professionals with AI-powered assistance.</p></div></div>
 <p class="notice">Preview: AI replies, saved history, voice and file processing need backend integration. Nothing you send is processed yet.</p>
 <div id="homeChat"></div></div></div>
-<section class="s"><div class="wrap"><h2 class="t">Three business divisions</h2><p class="lead">Each division has its own landing page.</p><div class="g3" id="divs"></div></div></section>
-<section class="s alt-bg"><div class="wrap"><h2 class="t">IT Services</h2><p class="lead">Twelve categories, each with its own page covering capabilities, technologies and benefits.</p><div class="svc" id="homeSvc"></div></div></section>
-<section class="s"><div class="wrap"><h2 class="t">Choose your journey</h2><div class="g2" style="margin-top:18px">
+<section class="s"><div class="wrap"><span class="section-label">01 / WHAT WE DO</span><h2 class="t">Connected expertise.<br>Built around your ambitions.</h2><p class="lead">From dependable IT to intelligent software and specialist talent, find the right support for what comes next.</p><div class="g3" id="divs"></div></div></section>
+<section class="s alt-bg"><div class="wrap"><span class="section-label">02 / OUR CAPABILITIES</span><h2 class="t">Technology for every challenge.</h2><p class="lead">Explore our services and discover the capabilities that fit your business.</p><div class="svc" id="homeSvc"></div></div></section>
+<section class="s"><div class="wrap"><span class="section-label">03 / YOUR NEXT STEP</span><h2 class="t">Choose your journey.</h2><div class="g2" style="margin-top:18px">
 <article class="card"><div class="in"><h3>For businesses</h3><ul><li>Submit IT requirements</li><li>Request quotations</li><li>Hire IT professionals</li><li>Purchase IT products and services</li><li>Track projects and support requests</li></ul><a class="go" href="#business">Start as a business</a></div></article>
 <article class="card"><div class="in"><h3>For IT professionals</h3><ul><li>Register and create a profile</li><li>Full-time, part-time and project-based work</li><li>Weekend and after-office-hours assignments</li><li>Join as a consultant or IT service partner</li></ul><a class="go" href="#talent">Start as a professional</a></div></article></div></div></section>
-<section class="s alt-bg"><div class="wrap"><h2 class="t">Software products</h2><p class="lead">A catalogue built to grow with more products and subscription plans.</p><div class="g3" id="homeProd"></div></div></section>
+<section class="s alt-bg"><div class="wrap"><span class="section-label">04 / WHAT'S NEXT</span><h2 class="t">Ideas made useful.</h2><p class="lead">Explore the software products we're developing for tomorrow's business needs.</p><div class="g3" id="homeProd"></div></div></section>
 <section class="s"><div class="wrap"><h2 class="t">Industries we serve</h2><p class="lead">Technology needs we address across these sectors.</p><div id="homeInd"></div><p><a class="go" href="#industries">See industry needs</a></p></div></section>
 <section class="s alt-bg"><div class="wrap"><h2 class="t">How AaryaCloud works</h2><div class="g3" id="homeHow" style="margin-top:18px"></div></div></section>
 <section class="s"><div class="wrap"><h2 class="t">Why choose AaryaCloud</h2><div class="g2" id="homeWhy" style="margin-top:18px"></div></div></section>
-<section class="s alt-bg" id="contactHome"><div class="wrap"><h2 class="t">Contact and business enquiry</h2><p class="lead">Tell us about your requirement and our team will respond.</p><div id="homeContact"></div></div></section>
+<section class="s alt-bg" id="contactHome"><div class="wrap"><span class="section-label">LET'S CONNECT</span><h2 class="t">Have a challenge in mind?</h2><p class="lead">Share your requirements with AaryaCloud. This enquiry form is a preview and is not connected yet.</p><div id="homeContact"></div></div></section>
 </main>
 <main id="page" hidden></main>
 <footer><div class="wrap cols">
@@ -181,7 +185,6 @@ function route(){var k=location.hash.slice(1),hm=$('#home'),pg=$('#page');$('#ma
 window.addEventListener('hashchange',route);
 $('#menu').onclick=function(){var o=$('#mainnav').classList.toggle('open');$('#menu').setAttribute('aria-expanded',String(o))};
 /* Home sections */
-$('#heroArt').innerHTML=ART.hero;
 $('#divs').innerHTML=Object.keys(DV).map(function(x){return'<article class="card"><div class="art">'+ART[DV[x][2]]+'</div><div class="in"><h3>'+DV[x][0]+'</h3><p>'+DV[x][1]+'</p><a class="go" href="#division-'+x+'">Explore</a></div></article>'}).join('');
 $('#homeSvc').innerHTML=SV.map(function(v){return'<a href="#service-'+v[0]+'">'+v[1]+'</a>'}).join('');
 $('#homeProd').innerHTML='<article class="card"><div class="art">'+ART.dash+'</div><div class="in"><span class="tag">Upcoming</span><h3>Aarya RealtyOS</h3><p>Subscription-based real estate management platform. Conceptual preview shown; detailed modules are on the product page.</p><a class="go" href="#product-realtyos">Explore Product</a></div></article>';
