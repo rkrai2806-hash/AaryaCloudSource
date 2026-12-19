@@ -10,6 +10,8 @@ import { z } from "zod";
 import { config } from "./config.js";
 import { prisma } from "./db.js";
 import { authRoutes, requireAuth, requireRole } from "./auth.js";
+import { dashboardMonths } from "./admin-dashboard.js";
+import { chatRequestSchema, requestChatReply } from "./chat.js";
 import { asyncRoute, HttpError } from "./http.js";
 
 const { Role: RoleEnum, TicketStatus: TicketStatusEnum } = pkg;
@@ -86,9 +88,30 @@ function assertTicketAccess(
 
 export const router = Router();
 
+let chatInProgress = false;
+
 router.get("/health", (_request, response) => {
   response.json({ data: { status: "ok" } });
 });
+
+router.post(
+  "/chat",
+  asyncRoute(async (request, response) => {
+    const { messages } = chatRequestSchema.parse(request.body);
+    if (chatInProgress) {
+      throw new HttpError(503, "The assistant is busy. Please try again shortly.", "CHAT_BUSY");
+    }
+
+    chatInProgress = true;
+    try {
+      const reply = await requestChatReply(messages, config.AI_BASE_URL, config.AI_MODEL);
+      response.set("Cache-Control", "no-store");
+      response.json({ data: { reply } });
+    } finally {
+      chatInProgress = false;
+    }
+  }),
+);
 
 router.post("/auth/signup", authRoutes.signup);
 router.post("/auth/login", authRoutes.login);
@@ -115,6 +138,68 @@ router.get(
     });
     if (!user) throw new HttpError(404, "Account not found.", "NOT_FOUND");
     response.json({ data: { user } });
+  }),
+);
+
+router.get(
+  "/admin/dashboard",
+  requireAuth,
+  requireRole(RoleEnum.ADMIN),
+  asyncRoute(async (_request, response) => {
+    const periods = dashboardMonths(new Date());
+
+    const [clients, talent, verifiedTalent, tickets, statusGroups, recentTickets, recentTalent, monthly] =
+      await Promise.all([
+        prisma.user.count({ where: { role: RoleEnum.CLIENT } }),
+        prisma.engineerProfile.count(),
+        prisma.engineerProfile.count({ where: { verified: true } }),
+        prisma.ticket.count(),
+        prisma.ticket.groupBy({ by: ["status"], _count: { _all: true } }),
+        prisma.ticket.findMany({
+          orderBy: { createdAt: "desc" },
+          take: 8,
+          select: {
+            id: true, reference: true, title: true, status: true, createdAt: true,
+            owner: { select: { name: true } },
+          },
+        }),
+        prisma.engineerProfile.findMany({
+          orderBy: { createdAt: "desc" },
+          take: 8,
+          select: {
+            id: true, mastery: true, verified: true, createdAt: true,
+            user: { select: { name: true } },
+          },
+        }),
+        Promise.all(periods.map(async ({ start, end }) => {
+          const createdAt = { gte: start, lt: end };
+          const [newClients, newTalent, newTickets] = await Promise.all([
+            prisma.user.count({ where: { role: RoleEnum.CLIENT, createdAt } }),
+            prisma.engineerProfile.count({ where: { createdAt } }),
+            prisma.ticket.count({ where: { createdAt } }),
+          ]);
+          return {
+            month: start.toISOString().slice(0, 7),
+            clients: newClients,
+            talent: newTalent,
+            tickets: newTickets,
+          };
+        })),
+      ]);
+
+    response.set("Cache-Control", "private, no-store");
+    response.json({
+      data: {
+        totals: { clients, talent, verifiedTalent, tickets },
+        ticketsByStatus: ticketStatuses.map((status) => ({
+          status,
+          count: statusGroups.find((group) => group.status === status)?._count._all ?? 0,
+        })),
+        monthly,
+        recentTickets,
+        recentTalent,
+      },
+    });
   }),
 );
 

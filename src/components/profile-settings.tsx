@@ -169,14 +169,21 @@ export function ProfileSettings() {
             Profile &amp; notifications
           </h1>
         </div>
-        <Button
-          variant="outline"
-          type="button"
-          onClick={() => logout.mutate()}
-          disabled={logout.isPending}
-        >
-          <LogOut size={16} /> Sign out
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          {user.role === "ADMIN" && (
+            <Link href="/admin" className="text-sm font-semibold text-blue-700 hover:underline">
+              Admin dashboard
+            </Link>
+          )}
+          <Button
+            variant="outline"
+            type="button"
+            onClick={() => logout.mutate()}
+            disabled={logout.isPending}
+          >
+            <LogOut size={16} /> Sign out
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-5">

@@ -28,6 +28,21 @@ app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
 app.use("/api/v1/auth", rateLimit({ windowMs: 15 * 60 * 1000, limit: 30 }));
+app.use("/api/v1/chat", rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 12,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { code: "RATE_LIMITED", message: "Too many chat requests. Please try again later." } },
+}));
+app.use("/api/v1/chat", rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  keyGenerator: () => "assistant-global",
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { code: "RATE_LIMITED", message: "The assistant is busy. Please try again shortly." } },
+}));
 app.use((request, _response, next) => {
   if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
     const origin = request.get("origin");

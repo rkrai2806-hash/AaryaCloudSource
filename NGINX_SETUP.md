@@ -1,142 +1,39 @@
-# 🌐 Nginx Reverse Proxy Setup
+# Staging Nginx setup
 
-## What Changed
+Docker Compose runs Nginx, the Next.js frontend, the API, and PostgreSQL.
+Nginx routes `/api/` to the API and other application paths to the frontend.
+The frontend is built with `/api/v1` as its same-origin API URL.
 
-Added nginx reverse proxy to `docker-compose.yml` to handle web traffic on ports 80/443.
+Set `ACCESS_TOKEN_SECRET`, `CORS_ORIGINS` (including
+`https://staging.aaryacloud.com`), and
+`WEB_APP_URL=https://staging.aaryacloud.com` in the deployment environment.
+Start or update the stack with `docker compose up -d --build`, then restart
+Nginx to refresh its upstream addresses: `docker compose restart nginx`.
+Never use `docker compose down -v` for deployment: it removes the database and
+upload volumes.
 
-**New Files:**
-- `nginx.conf` - Nginx configuration file
-- `generate-ssl.sh` - Script to generate self-signed SSL certificates
+## TLS and renewal
 
-**Modified Files:**
-- `docker-compose.yml` - Added nginx service
+Nginx reads `ssl/cert.pem` and `ssl/key.pem`. Use a trusted certificate
+and private key, not the self-signed development certificate. The staging
+VPS uses Certbot with the repository's `certbot-webroot` directory mounted
+at `/var/www/certbot` in Nginx. Configure Certbot's webroot authenticator
+for that host directory. From the deployment checkout, configure the existing
+staging certificate and install the deploy hook:
 
-## How It Works
-
-```
-User Browser (staging.aaryacloud.com)
-    ↓
-Nginx (ports 80/443)
-    ↓
-Node.js API (port 4000, internal)
-    ↓
-PostgreSQL (port 5432, internal)
-```
-
-## Setup on VPS
-
-### 1. SSH into VPS
-```bash
-ssh root@189.72.188.201
-cd /var/www/staging.aaryacloud.com/AaryaCloudSource
+```sh
+install -m 755 deploy-staging-certificate.sh /etc/letsencrypt/renewal-hooks/deploy/aaryacloud-staging
+certbot reconfigure --cert-name staging.aaryacloud.com --webroot \
+  -w "$PWD/certbot-webroot" --installer none -n
 ```
 
-### 2. Generate SSL Certificates
-```bash
-bash generate-ssl.sh
+The hook copies the renewed full chain and key into `ssl/` and reloads Nginx.
+Ensure the Certbot renewal timer is enabled and verify renewal with
+`certbot renew --cert-name staging.aaryacloud.com --dry-run --run-deploy-hooks`.
+
+Verify the public site and API without bypassing certificate checks:
+
+```sh
+curl -fI https://staging.aaryacloud.com/
+curl -f https://staging.aaryacloud.com/api/v1/health
 ```
-
-This creates:
-- `ssl/cert.pem` - Self-signed certificate
-- `ssl/key.pem` - Private key
-
-### 3. Restart Docker Compose
-```bash
-docker compose down
-docker compose up -d
-```
-
-### 4. Verify All Services
-```bash
-docker compose ps
-
-# Should show:
-# - postgres    (healthy)
-# - api         (running)
-# - nginx       (running)
-```
-
-### 5. Test Access
-```bash
-# Test on VPS
-curl -k https://localhost/api/v1/health
-
-# From your machine
-curl -k https://189.72.188.201/api/v1/health
-# or
-curl -k https://staging.aaryacloud.com/api/v1/health
-```
-
-(Use `-k` flag to ignore self-signed certificate warning)
-
-## DNS Setup
-
-Make sure your domain `staging.aaryacloud.com` points to `189.72.188.201`:
-
-```bash
-dig staging.aaryacloud.com
-# Should show: 189.72.188.201
-```
-
-## Nginx Routes
-
-| URL | Destination | Purpose |
-|-----|-------------|---------|
-| `/api/v1/health` | API | Health check |
-| `/api/*` | API | All API routes |
-| `/data/uploads/*` | Filesystem | Static uploads |
-| `/` | API | Root route |
-
-## SSL Certificates
-
-**Current Setup:** Self-signed certificates (for development/testing)
-
-**For Production:** Get real SSL from Let's Encrypt:
-```bash
-# Using certbot
-certbot certonly --webroot -w /var/www/certbot \
-  -d staging.aaryacloud.com
-```
-
-Then update `nginx.conf`:
-```nginx
-ssl_certificate /path/to/live/staging.aaryacloud.com/fullchain.pem;
-ssl_certificate_key /path/to/live/staging.aaryacloud.com/privkey.pem;
-```
-
-## Troubleshooting
-
-### Nginx not starting
-```bash
-# Check logs
-docker compose logs nginx
-
-# Validate nginx config
-docker compose exec nginx nginx -t
-```
-
-### Certificate errors
-```bash
-# Regenerate certificates
-bash generate-ssl.sh
-docker compose restart nginx
-```
-
-### Cannot access domain
-1. Check DNS: `dig staging.aaryacloud.com`
-2. Check ports: `netstat -tulpn | grep -E ':80|:443'`
-3. Check firewall: Ports 80 and 443 must be open
-4. Check nginx: `docker compose logs nginx`
-
-## Next Steps
-
-1. ✅ GitHub Actions will auto-deploy this change
-2. ✅ Nginx will start alongside API and Database
-3. ✅ Requests to domain will be routed to API
-4. ✅ Update DNS if not already pointing to VPS
-
----
-
-**Domain:** https://staging.aaryacloud.com  
-**API Endpoint:** https://staging.aaryacloud.com/api/v1/health  
-**Status:** Ready for setup on VPS

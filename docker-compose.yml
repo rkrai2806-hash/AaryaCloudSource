@@ -25,8 +25,11 @@ services:
       DATABASE_URL: postgresql://aaryacloud:aaryacloud@postgres:5432/aaryacloud?schema=public
       ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?Set ACCESS_TOKEN_SECRET in your environment}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      WEB_APP_URL: ${WEB_APP_URL:-http://localhost:3000}
       UPLOAD_DIR: /data/uploads
       MAX_UPLOAD_BYTES: 5000000
+      AI_BASE_URL: http://ollama:11434
+      AI_MODEL: qwen2.5:1.5b-instruct
     ports:
       - "4000:4000"
     volumes:
@@ -34,6 +37,28 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_MAX_QUEUE: 4
+      OLLAMA_KEEP_ALIVE: 5m
+    cpus: 1.0
+    mem_limit: 2g
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    restart: unless-stopped
 
   nginx:
     image: nginx:alpine
@@ -43,11 +68,14 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
       - ./ssl:/etc/nginx/ssl:ro
+      - ./certbot-webroot:/var/www/certbot:ro
       - upload_data:/data/uploads:ro
     depends_on:
       - api
+      - web
     restart: unless-stopped
 
 volumes:
   postgres_data:
   upload_data:
+  ollama_data:

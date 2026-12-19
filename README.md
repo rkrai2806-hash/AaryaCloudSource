@@ -19,11 +19,13 @@ The NDA is a modal shared by the client flow. The UI also includes responsive na
 - **Client work:** validated electronic NDA record; ticket CRUD; industry/domain filters; server-side search, sorting and pagination; generated milestone records.
 - **Talent:** self-managed engineer profile; public directory exposes verified profiles; admin verification endpoint.
 - **Command Center:** project-to-engineer matching UI, admin-only invitations persisted with a notification.
+- **Admin dashboard:** `/admin` shows administrator-only client and talent totals, six months of activity, request status, and recent records from the database. Demo-only browser interactions are not included.
+- **Website assistant:** a public, rate-limited chat widget offers general guidance using a locally hosted Ollama model. It has no account-record access; conversations stay in browser memory and are not stored by the application.
 - **Account:** profile editing, unread/read notifications and authenticated file uploads/downloads.
 - **UX:** responsive cards and forms, inline validation/error feedback, accessible dialogs/labels, keyboard focus states, reduced-motion support, loading states.
 - **Demo behavior:** signed-out prototype interactions remain usable in browser memory and are identified as demo-only. Signed-in ticket, NDA, and talent submissions use the API.
 
-Quote estimation and matching remain deterministic prototype simulations—not an external AI integration. Escrow milestones are records only; no payment processor or actual funds movement is configured.
+Quote estimation and matching remain deterministic prototype simulations. The website assistant uses a separate local AI model. Escrow milestones are records only; no payment processor or actual funds movement is configured.
 
 ## 3. UI component mapping
 
@@ -76,6 +78,7 @@ Base path: `/api/v1`. Full OpenAPI definition: [`docs/openapi.yaml`](./docs/open
 | Notifications | `GET /notifications`; `PATCH /notifications/:id/read` |
 | Files | `POST /uploads`; `GET /uploads/:id` |
 | Operations | `GET /health` |
+| Assistant | `POST /chat` (public, rate-limited) |
 
 Ticket and directory list endpoints support `q`, filters, `sort`, `order`, `page`, and `pageSize` (maximum 100). Responses use `{ data, meta }` for paginated data and a consistent `{ error: { code, message, details? } }` shape for failures.
 
@@ -129,6 +132,8 @@ Requirements: Node.js 22+, npm, Docker Desktop.
 
 Open `http://localhost:3000`. To run the API and PostgreSQL together in Docker, set `ACCESS_TOKEN_SECRET` and `CORS_ORIGINS` in the environment and run `docker compose up --build`.
 
+The assistant requires the local Ollama service and model. After starting Compose, download the Apache-2.0-licensed model once with `docker compose exec ollama ollama pull qwen2.5:1.5b-instruct`. Model files persist in the `ollama_data` volume. The service is not exposed as a host port and is limited to one CPU and 2 GB of memory. Chat is limited to 12 requests per IP per 15 minutes, 10 requests globally per minute, and one active inference per API process. On a CPU, replies may take time; if the model is missing or unavailable, the widget displays an error rather than simulating a reply.
+
 ## 8. Environment variables
 
 | Variable | Required | Purpose |
@@ -142,6 +147,7 @@ Open `http://localhost:3000`. To run the API and PostgreSQL together in Docker, 
 | `WEB_APP_URL` | No | Password reset link origin |
 | `UPLOAD_DIR`, `MAX_UPLOAD_BYTES` | No | Local upload storage and size limit |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Admin seed | Initial administrator credentials |
+| `AI_BASE_URL`, `AI_MODEL` | Assistant | Local Ollama endpoint and model; Compose configures both |
 
 Do not commit `.env` files. Use Vercel/Railway/AWS secret stores in deployed environments.
 
@@ -152,6 +158,7 @@ Do not commit `.env` files. Use Vercel/Railway/AWS secret stores in deployed env
 - **Cookies:** production cookies are `HttpOnly`, `Secure`, and `SameSite=None`; unsafe requests are restricted by exact Origin allowlist. Prefer custom frontend/API subdomains under one registrable domain and HTTPS.
 - **Files:** Docker Compose uses a persistent local volume for development/single-instance use. Before horizontally scaling, replace local disk storage with private S3-compatible object storage and add malware scanning.
 - **Migrations:** commit generated Prisma migration SQL; deploy with `npm run db:migrate --prefix api`. Provision admins separately with `npm run db:seed --prefix api`.
+- **Administrator access:** create an admin using `ADMIN_EMAIL` and `ADMIN_PASSWORD` through the separate seed step, then sign in and open `/admin`. The seed updates the password and role if the email already exists; choose the account deliberately.
 - Configure TLS, backups, database connection pooling, health monitoring, alerting, log retention, and rate-limit policy in the hosting environment.
 
 ## 10. Testing and security
@@ -170,4 +177,4 @@ npm audit --prefix api
 
 Before production, add PostgreSQL-backed integration tests for RBAC/ownership, refresh-token replay, password reset expiry, ticket CRUD, uploads and pagination; add browser E2E tests for all three portal flows and account lifecycle. Keep security review in CI, use dependency updates, secret scanning, TLS, backups, least-privilege DB credentials, audit logs, and tested incident recovery.
 
-**Deployment boundary:** an SMTP provider is required for password recovery in production. Escrow/payment processing, external AI, malware scanning, and durable object storage are not implemented—the prototype does not specify their providers or credentials. The current Docker local filesystem upload adapter is suitable for local/single-instance use, not a multi-replica production deployment.
+**Deployment boundary:** an SMTP provider is required for password recovery in production. Escrow/payment processing, malware scanning, and durable object storage are not implemented—the prototype does not specify their providers or credentials. The current Docker local filesystem upload adapter is suitable for local/single-instance use, not a multi-replica production deployment.

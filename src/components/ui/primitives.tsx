@@ -6,7 +6,7 @@ export function Card({
 }: HTMLAttributes<HTMLDivElement>) {
   return (
     <section
-      className={`rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 ${className}`}
+      className={`rounded-xl border border-slate-200 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6 ${className}`}
       {...props}
     />
   );
@@ -20,10 +20,10 @@ export function Button({
   variant?: "primary" | "secondary" | "success" | "outline";
 }) {
   const variants = {
-    primary: "bg-blue-600 text-white hover:bg-blue-700",
-    secondary: "bg-blue-800 text-white hover:bg-blue-900",
-    success: "bg-blue-600 text-white hover:bg-blue-700",
-    outline: "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50",
+    primary: "bg-blue-700 text-white hover:bg-blue-800",
+    secondary: "bg-slate-900 text-white hover:bg-blue-900",
+    success: "bg-blue-700 text-white hover:bg-blue-800",
+    outline: "border border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50",
   };
 
   return (

@@ -69,6 +69,10 @@ jobs:
           ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
+          if [ "${#ACCESS_TOKEN_SECRET}" -lt 32 ] || [ -z "$CORS_ORIGINS" ]; then
+            echo "ACCESS_TOKEN_SECRET or CORS_ORIGINS is missing or invalid" >&2
+            exit 1
+          fi
           # Step 1: Clone/update repository on VPS
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'REMOTESCRIPT'
           set -e
@@ -84,16 +88,7 @@ jobs:
           fi
           
           git fetch origin main
-          git reset --hard origin/main || true
-          
-          echo "Installing dependencies..."
-          npm ci
-          cd api && npm ci && cd ..
-          
-          echo "Building application..."
-          npm run build 2>&1 || true
-          cd api && npm run build 2>&1 || true
-          cd ..
+          git merge --ff-only origin/main
           
           echo "Repository ready for deployment!"
           REMOTESCRIPT
@@ -107,40 +102,29 @@ jobs:
           CORS_ORIGINS=${{ secrets.CORS_ORIGINS }}
           UPLOAD_DIR=/data/uploads
           MAX_UPLOAD_BYTES=5000000
-          WEB_APP_URL=http://staging.aaryacloud.com
+          WEB_APP_URL=https://staging.aaryacloud.com
           ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}
           ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}
           ENVFILE
           
           # Step 3: Start Docker Compose on VPS
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'STARTDOCKER'
+          set -e
           cd /var/www/staging.aaryacloud.com/AaryaCloudSource
           
           echo "✅ .env deployed with secrets"
-          echo "Stopping old containers..."
-          docker compose down -v 2>/dev/null || true
-          
-          echo "Starting fresh deployment..."
-          docker compose up -d
-          sleep 5
-          
-          echo "Running migrations..."
-          docker compose exec -T api npx prisma migrate deploy 2>/dev/null || true
-          
-          echo "✅ Deployment completed!"
+          echo "Building and starting services without removing persistent volumes..."
+          docker compose up -d --build
+          docker compose restart nginx
           docker compose ps
-          echo ""
-          echo "API Health Check:"
-          curl -s http://localhost:4000/api/v1/health || echo "API initializing..."
           STARTDOCKER
 
       - name: Health check
-        continue-on-error: true
         run: |
           echo "Checking API health..."
           for i in {1..15}; do
             echo "  Attempt $i/15..."
-            if curl -s --max-time 5 http://${{ env.VPS_HOST }}:4000/api/v1/health 2>&1 | grep -q "ok\|healthy\|success"; then
+            if curl -fsS --max-time 5 https://staging.aaryacloud.com/api/v1/health | grep -q '"status":"ok"'; then
               echo "✅ API is healthy"
               exit 0
             fi
@@ -148,9 +132,8 @@ jobs:
               sleep 3
             fi
           done
-          echo "⚠️  Health check timed out (API may still be initializing)"
-          echo "API should be running at http://${{ env.VPS_HOST }}:4000"
-          exit 0
+          echo "API health check failed"
+          exit 1
 
       - name: Cleanup SSH key
         if: always()

@@ -2,8 +2,8 @@
 
 :root {
   color-scheme: light;
-  --background: #eff6ff;
-  --foreground: #172554;
+  --background: #f5f7fa;
+  --foreground: #162238;
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", sans-serif;
 }
@@ -16,7 +16,6 @@
 }
 
 html {
-  min-width: 320px;
   background: var(--background);
 }
 
@@ -39,7 +38,7 @@ textarea {
 .form-input {
   display: block;
   width: 100%;
-  border: 1px solid #bfdbfe;
+  border: 1px solid #cbd5e1;
   border-radius: 0.5rem;
   background-color: #fff;
   padding: 0.55rem 0.75rem;
@@ -71,44 +70,36 @@ textarea {
   display: grid;
   min-height: 100svh;
   place-items: center;
-  padding: 10px;
-  background: #eff6ff;
+  padding: 24px 16px;
+  background: radial-gradient(ellipse at 50% 0%, #e8f0fa, #f5f7fa 55%);
 }
 
 .login-card {
   display: flex;
   width: min(100%, 484px);
-  min-height: min(788px, calc(100svh - 20px));
+  min-height: 0;
   flex-direction: column;
   align-items: stretch;
-  padding: 28px 32px 24px;
-  border: 1px solid #dbeafe;
-  border-radius: 28px;
+  padding: 36px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
   background: #fff;
-  box-shadow: 0 4px 18px rgb(30 64 175 / 6%);
+  box-shadow: 0 24px 70px rgb(15 23 42 / 7%);
 }
 
-.login-emblem {
-  display: grid;
-  width: 64px;
-  height: 64px;
-  flex: none;
-  place-items: center;
-  align-self: center;
-  border-radius: 9999px;
-  background: #dbeafe;
-  color: #2563eb;
+.login-brand {
+  display: inline-flex;
+  align-self: flex-start;
 }
 
 .login-title {
-  margin-top: 15px;
-  color: #172554;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -0.035em;
+  margin-top: 32px;
+  color: #0f172a;
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   line-height: 1.16;
-  text-align: center;
+  text-align: left;
 }
 
 .login-subtitle {
@@ -116,7 +107,7 @@ textarea {
   color: #64748b;
   font-size: 14px;
   line-height: 1.5;
-  text-align: center;
+  text-align: left;
 }
 
 .login-socials,
@@ -138,8 +129,8 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  border: 1px solid #dbeafe;
-  border-radius: 9999px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
   background: #fff;
   color: #334155;
   font-size: 14px;
@@ -205,8 +196,8 @@ textarea {
 .login-input {
   width: 100%;
   height: 53px;
-  border: 1px solid #dbeafe;
-  border-radius: 15px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
   background: #fff;
   padding: 0 16px;
   color: #172554;
@@ -251,8 +242,8 @@ textarea {
   justify-content: center;
   gap: 8px;
   border: 0;
-  border-radius: 9999px;
-  background: #2563eb;
+  border-radius: 8px;
+  background: #172b4d;
   color: #fff;
   font-size: 14px;
   font-weight: 700;
@@ -323,6 +314,35 @@ textarea {
   color: #1e40af;
 }
 
+.portal-hero {
+  background-image:
+    radial-gradient(ellipse at 82% 18%, rgb(33 109 155 / 28%), transparent 42%),
+    linear-gradient(120deg, #0d182a, #172b46);
+}
+
+.portal-hero-panel::before {
+  position: absolute;
+  inset: -60px -45px;
+  z-index: -1;
+  border: 1px solid rgb(103 232 249 / 10%);
+  border-radius: 100%;
+  content: "";
+}
+
+@media (max-width: 440px) {
+  .login-page {
+    padding: 16px;
+  }
+
+  .login-card {
+    padding: 28px 24px;
+  }
+
+  .login-title {
+    font-size: 28px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -333,19 +353,4 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 
-  @media (max-width: 440px) {
-    .login-page {
-      padding: 8px;
-    }
-
-    .login-card {
-      min-height: min(788px, calc(100svh - 16px));
-      padding: 26px 24px 20px;
-      border-radius: 25px;
-    }
-
-    .login-title {
-      font-size: 32px;
-    }
-  }
 }

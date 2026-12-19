@@ -5,7 +5,6 @@ import { motion } from "framer-motion";
 import {
   Apple,
   Fingerprint,
-  Flame,
   KeyRound,
   LoaderCircle,
   ShieldCheck,
@@ -18,6 +17,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { apiRequest } from "@/lib/api-client";
 import { AuthBrand } from "@/components/auth-brand";
+import { BrandLogo } from "@/components/brand-logo";
 import { Button, Card } from "@/components/ui/primitives";
 
 const makeAuthSchema = (signup: boolean) =>
@@ -102,9 +102,9 @@ function LoginForm() {
         animate={{ opacity: 1, y: 0 }}
         className="login-card"
       >
-        <div className="login-emblem" aria-hidden="true">
-          <Flame size={25} strokeWidth={1.7} />
-        </div>
+        <Link href="/" className="login-brand" aria-label="Aaryacloud home">
+          <BrandLogo />
+        </Link>
         <h1 className="login-title">Welcome back</h1>
         <p className="login-subtitle">
           Sign in to continue to your secure workspace.

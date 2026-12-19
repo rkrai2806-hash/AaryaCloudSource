@@ -2,10 +2,11 @@
 
 import { motion } from "framer-motion";
 import {
+  ArrowDownRight,
+  ArrowUpRight,
   Check,
-  CircleDollarSign,
   FileText,
-  LockKeyhole,
+  Layers3,
   ShieldCheck,
   Sparkles,
   TerminalSquare,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { BrandLogo } from "@/components/brand-logo";
 import { ClientWorkspace, type TicketSubmission } from "@/components/client-workspace";
 import { CommandCenter } from "@/components/command-center";
 import { NdaDialog, type NdaSignature } from "@/components/nda-dialog";
@@ -62,40 +64,40 @@ const TABS = [
 
 const TRUST_POINTS = [
   {
-    icon: LockKeyhole,
-    title: "Certified infrastructure",
-    detail: "ISO 27001 & SOC 2 Type II",
+    icon: ShieldCheck,
+    title: "Start with confidence",
+    detail: "Set up an NDA before sharing your requirements.",
   },
   {
     icon: FileText,
-    title: "Confidential by default",
-    detail: "Mutual NDA before project details",
+    title: "Define the work",
+    detail: "Turn your brief into a structured project plan.",
   },
   {
-    icon: CircleDollarSign,
-    title: "Milestone protection",
-    detail: "Escrow release on approval",
+    icon: UsersRound,
+    title: "Connect with talent",
+    detail: "Explore a network of technology specialists.",
   },
 ];
 
 const PAGE_INTRO = [
   {
-    eyebrow: "CLIENT SERVICES",
-    title: "Enterprise technology, delivered with confidence.",
+    eyebrow: "THE AARYACLOUD CLIENT PORTAL",
+    title: "Make your next move in technology.",
     description:
-      "Share a requirement securely. Get a clear technical scope, timeline and milestone quote.",
+      "From an idea to a clear plan. Share your challenge, explore a project scope, and find the expertise to move forward.",
   },
   {
-    eyebrow: "VETTED IT TALENT",
-    title: "Build your next opportunity.",
+    eyebrow: "THE AARYACLOUD TALENT HUB",
+    title: "Your expertise. Meaningful opportunities.",
     description:
-      "Create a verified profile and connect with secure, milestone-funded projects.",
+      "Build your profile and connect your skills with organizations looking for technology expertise.",
   },
   {
-    eyebrow: "OPERATIONS",
-    title: "A clear view of every engagement.",
+    eyebrow: "THE AARYACLOUD COMMAND CENTER",
+    title: "A clearer view of the work ahead.",
     description:
-      "Review project requests, match vetted specialists and coordinate next steps.",
+      "Bring project requests and specialist profiles together in one place.",
   },
 ];
 
@@ -297,54 +299,30 @@ export function PortalShell() {
 
   return (
     <div className="min-h-screen">
-      <div
-        className="border-b border-blue-100 bg-blue-50 px-4 py-2 text-blue-900"
-        aria-label="Security and service commitments"
-      >
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-7 gap-y-1 text-[11px] font-semibold sm:justify-end sm:text-xs">
-          {[
-            "ISO 27001 certified",
-            "SOC 2 Type II",
-            "Mutual NDA",
-            "Milestone-protected escrow",
-          ].map((point) => (
-            <span key={point} className="flex items-center gap-1.5">
-              <ShieldCheck size={13} className="shrink-0 text-blue-600" />
-              {point}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      <header className="border-b border-blue-100 bg-blue-100 text-blue-950">
-        <div className="mx-auto max-w-6xl px-4 pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link href="/" className="flex items-center gap-3" aria-label="Aaryacloud home">
-              <div className="grid size-10 place-items-center rounded-xl bg-blue-600 text-lg font-black">
-                A
-              </div>
-              <div>
-                <div className="text-lg font-bold leading-tight">
-                  Aaryacloud{" "}
-                  <span className="font-normal text-blue-700">Pvt Ltd</span>
-                </div>
-                <div className="text-xs text-blue-800/75">
-                  AI-Powered Global IT Solutions &amp; On-Demand Talent
-                </div>
-              </div>
+      <header className="border-b border-slate-200 bg-white text-slate-900">
+        <div className="mx-auto max-w-7xl px-5 pt-4 sm:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 pb-4">
+            <Link href="/" className="inline-flex items-center" aria-label="Aaryacloud home">
+              <BrandLogo />
             </Link>
             <div className="flex flex-wrap items-center gap-2">
-              <Badge>ISO 27001</Badge>
-              <Badge>SOC 2 Type II</Badge>
               {nda && (
                 <Badge tone="blue">
                   <Check size={12} /> NDA Active
                 </Badge>
               )}
+              {sessionUser?.role === "ADMIN" && (
+                <Link
+                  href="/admin"
+                  className="rounded-md px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                >
+                  Admin dashboard
+                </Link>
+              )}
               {sessionUser ? (
                 <Link
                   href="/profile"
-                  className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-900 transition hover:bg-blue-50"
+                  className="rounded-md border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
                 >
                   {sessionUser.name}
                 </Link>
@@ -352,23 +330,24 @@ export function PortalShell() {
                 <>
                   <Link
                     href="/login"
-                    className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-900 transition hover:bg-blue-50"
+                    className="rounded-md px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
                   >
                     Sign in
                   </Link>
                   <Link
                     href="/signup"
-                    className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-800"
                   >
                     <span className="sm:hidden">Join</span>
                     <span className="hidden sm:inline">Create account</span>
+                    <ArrowUpRight size={14} aria-hidden="true" />
                   </Link>
                 </>
               )}
             </div>
           </div>
           <nav
-            className="mt-4 grid grid-cols-3 gap-1 border-t border-blue-200 pt-3"
+            className="flex gap-1 overflow-x-auto border-t border-slate-100 pt-1"
             aria-label="Main navigation"
           >
             {visibleTabs.map(({ label, mobileLabel, accessibleLabel, icon: Icon, index }) => (
@@ -378,17 +357,17 @@ export function PortalShell() {
                 aria-current={activeTab === index ? "page" : undefined}
                 aria-label={accessibleLabel}
                 onClick={() => setActiveTab(index)}
-                className={`flex min-w-0 items-center justify-center gap-2 rounded-lg px-2 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 sm:text-sm ${
+                className={`flex shrink-0 items-center justify-center gap-2 border-b-2 px-3 py-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 sm:px-4 sm:text-sm ${
                   activeTab === index
-                    ? "bg-blue-600 text-white shadow-sm"
-                    : "text-blue-900 hover:bg-blue-50 hover:text-blue-950"
+                    ? "border-blue-600 text-blue-700"
+                    : "border-transparent text-slate-500 hover:text-slate-900"
                 }`}
               >
                 <Icon size={15} className="shrink-0" />
                 <span className="whitespace-nowrap sm:hidden">{mobileLabel}</span>
                 <span className="hidden whitespace-nowrap sm:inline">{label}</span>
                 {index === 2 && (
-                  <span className="rounded-full bg-blue-600 px-1.5 text-[10px] text-white">
+                  <span className="rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-600">
                     {tickets.length}
                   </span>
                 )}
@@ -398,47 +377,79 @@ export function PortalShell() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        <section className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
-          <div className="max-w-3xl">
-            <p className="text-[11px] font-bold tracking-[0.16em] text-blue-700">
-              {PAGE_INTRO[activeTab].eyebrow}
-            </p>
-            <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#0a192f] sm:text-3xl">
-              {PAGE_INTRO[activeTab].title}
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-              {PAGE_INTRO[activeTab].description}
-            </p>
-          </div>
-          <div className="pb-0.5">
-            {sessionUser ? (
-              <Badge tone="blue">
-                <ShieldCheck size={13} /> Secure workspace
-              </Badge>
-            ) : (
-              <Badge tone="slate">
-                <ShieldCheck size={13} /> Demo workspace
-              </Badge>
-            )}
+      <main>
+        <section className="portal-hero overflow-hidden bg-[#101c32] text-white">
+          <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16 lg:py-20">
+            <div className="relative z-10 max-w-2xl">
+              <p className="flex items-center gap-2 text-[10px] font-bold tracking-[0.2em] text-cyan-300 sm:text-xs">
+                <span className="h-px w-7 bg-cyan-300" aria-hidden="true" />
+                {PAGE_INTRO[activeTab].eyebrow}
+              </p>
+              <h1 className="mt-6 max-w-xl text-4xl font-semibold leading-[1.08] tracking-[-0.035em] sm:text-5xl lg:text-6xl">
+                {PAGE_INTRO[activeTab].title}
+              </h1>
+              <p className="mt-5 max-w-lg text-sm leading-7 text-slate-300 sm:text-base">
+                {PAGE_INTRO[activeTab].description}
+              </p>
+              <div className="mt-8 flex flex-wrap items-center gap-4">
+                <a href="#workspace" className="inline-flex items-center gap-3 rounded-md bg-white px-5 py-3 text-sm font-semibold text-slate-900 transition hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300">
+                  Explore the workspace <ArrowDownRight size={16} aria-hidden="true" />
+                </a>
+                <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-300">
+                  <span className="size-1.5 rounded-full bg-cyan-300" aria-hidden="true" />
+                  {sessionUser ? "Account workspace" : "Demo workspace"}
+                </span>
+              </div>
+            </div>
+            <div className="portal-hero-panel relative hidden rounded-2xl border border-white/15 bg-white/[0.06] p-6 shadow-2xl backdrop-blur-sm lg:block" aria-hidden="true">
+              <div className="flex items-center justify-between border-b border-white/10 pb-5">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-300">Aaryacloud</p>
+                  <p className="mt-1 text-lg font-semibold">Ideas to outcomes</p>
+                </div>
+                <div className="grid size-11 place-items-center rounded-xl border border-cyan-300/25 bg-cyan-300/10 text-cyan-200">
+                  <Layers3 size={21} />
+                </div>
+              </div>
+              <div className="space-y-3 pt-5">
+                {["Describe your challenge", "Shape the right approach", "Connect with expertise"].map((item, index) => (
+                  <div key={item} className="flex items-center gap-4 rounded-lg border border-white/10 bg-[#172a45]/80 px-4 py-3.5">
+                    <span className="text-xs font-semibold text-cyan-300">0{index + 1}</span>
+                    <span className="text-sm font-medium text-slate-100">{item}</span>
+                    <ArrowUpRight size={15} className="ml-auto text-slate-400" />
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
-        <div className="mb-6 grid gap-3 sm:grid-cols-3">
+        <section className="mx-auto max-w-7xl px-5 py-10 sm:px-8 sm:py-14" id="workspace">
+        <div className="mb-8 grid gap-4 border-b border-slate-200 pb-8 sm:grid-cols-3">
           {TRUST_POINTS.map(({ icon: Icon, title, detail }) => (
             <div
               key={title}
-              className="flex gap-3 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm"
+              className="flex gap-3"
             >
-              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700">
-                <Icon size={19} />
+              <div className="grid size-10 shrink-0 place-items-center rounded-lg border border-blue-100 bg-white text-blue-700">
+                <Icon size={18} />
               </div>
               <div>
-                <div className="text-sm font-semibold text-[#0a192f]">{title}</div>
-                <div className="mt-0.5 text-xs leading-5 text-slate-500">{detail}</div>
+                <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+                <p className="mt-1 text-xs leading-5 text-slate-500">{detail}</p>
               </div>
             </div>
           ))}
+        </div>
+
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-700">Your workspace</p>
+            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
+              {TABS[activeTab].label}
+            </h2>
+          </div>
+          {!sessionUser && <p className="text-xs text-slate-500">Demo activity is not saved. Sign in to use your account.</p>}
         </div>
 
         {sessionUser && backendNotice && (
@@ -473,11 +484,14 @@ export function PortalShell() {
             />
           )}
         </motion.div>
+        </section>
       </main>
 
-      <footer className="px-4 pb-8 text-center text-xs text-slate-400">
-        Aaryacloud Pvt Ltd · AI-assisted IT solutions, vetted talent and
-        milestone escrow
+      <footer className="border-t border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-xs text-slate-500 sm:px-8">
+          <span className="font-semibold text-slate-800">Aaryacloud Pvt Ltd</span>
+          <span>Technology, talent and ideas — brought together.</span>
+        </div>
       </footer>
 
       <NdaDialog
