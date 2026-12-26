@@ -1,24 +1,30 @@
-name: Deploy to VPS
+name: Deploy Staging
 
 on:
   push:
     branches:
-      - main
-      - master
+      - feature/aaryacloud-local-testing
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "Feature branch commit SHA to deploy"
+        required: true
+        default: "651b98e"
 
-env:
-  VPS_HOST: 189.72.188.201
-  VPS_USER: root
-  DEPLOY_PATH: /var/www/staging.aaryacloud.com/AaryaCloudSource
+concurrency:
+  group: aaryacloud-staging
+  cancel-in-progress: false
 
 jobs:
   validate:
     runs-on: ubuntu-latest
-    name: Validate Code
+    name: Validate selected commit
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.ref || github.sha }}
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -47,90 +53,168 @@ jobs:
   deploy:
     needs: validate
     runs-on: ubuntu-latest
-    name: Deploy to VPS
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    name: Deploy isolated staging
+    environment: staging
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.ref || github.sha }}
+          fetch-depth: 0
 
       - name: Setup SSH
         env:
           SSH_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_VPS_KNOWN_HOSTS }}
         run: |
+          if [ -z "$SSH_KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
+            echo "Missing secret: VPS_SSH_PRIVATE_KEY or STAGING_VPS_KNOWN_HOSTS" >&2
+            exit 1
+          fi
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -t rsa -T 10 ${{ env.VPS_HOST }} >> ~/.ssh/known_hosts 2>&1 || true
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
 
-      - name: Deploy application
+      - name: Validate staging secrets
         env:
-          ACCESS_TOKEN_SECRET: ${{ secrets.ACCESS_TOKEN_SECRET }}
-          CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
-          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
-          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          POSTGRES_DB: ${{ secrets.STAGING_POSTGRES_DB }}
+          POSTGRES_USER: ${{ secrets.STAGING_POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.STAGING_POSTGRES_PASSWORD }}
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          ACCESS_TOKEN_SECRET: ${{ secrets.STAGING_ACCESS_TOKEN_SECRET }}
+          CORS_ORIGINS: ${{ vars.STAGING_CORS_ORIGINS }}
         run: |
-          if [ "${#ACCESS_TOKEN_SECRET}" -lt 32 ] || [ -z "$CORS_ORIGINS" ]; then
-            echo "ACCESS_TOKEN_SECRET or CORS_ORIGINS is missing or invalid" >&2
+          missing=""
+          [ -n "$POSTGRES_DB" ] || missing="$missing STAGING_POSTGRES_DB"
+          [ -n "$POSTGRES_USER" ] || missing="$missing STAGING_POSTGRES_USER"
+          [ -n "$POSTGRES_PASSWORD" ] || missing="$missing STAGING_POSTGRES_PASSWORD"
+          [ -n "$DATABASE_URL" ] || missing="$missing STAGING_DATABASE_URL"
+          [ -n "$ACCESS_TOKEN_SECRET" ] || missing="$missing STAGING_ACCESS_TOKEN_SECRET"
+          [ -n "$CORS_ORIGINS" ] || missing="$missing STAGING_CORS_ORIGINS"
+          [ "${#ACCESS_TOKEN_SECRET}" -ge 32 ] || missing="$missing STAGING_ACCESS_TOKEN_SECRET(minimum-32)"
+          case "$DATABASE_URL" in
+            postgres://*|postgresql://*) ;;
+            *) missing="$missing STAGING_DATABASE_URL(postgresql-URL)";;
+          esac
+          case "$DATABASE_URL" in
+            *"@localhost:"*|*"@127.0.0.1:"*|*"@postgres:"*) ;;
+            *) missing="$missing STAGING_DATABASE_URL(host-must-be-postgres)" ;;
+          esac
+          case "$DATABASE_URL" in
+            *"localhost"*|*"127.0.0.1"*|*"0.0.0.0"*) missing="$missing STAGING_DATABASE_URL(local-host)" ;;
+          esac
+          if [ -n "$missing" ]; then
+            echo "Missing or invalid GitHub environment settings:$missing" >&2
             exit 1
           fi
-          # Step 1: Clone/update repository on VPS
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'REMOTESCRIPT'
+
+      - name: Deploy selected commit
+        env:
+          VPS_HOST: ${{ vars.STAGING_VPS_HOST }}
+          VPS_USER: ${{ vars.STAGING_VPS_USER }}
+          SELECTED_SHA: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.ref || github.sha }}
+          POSTGRES_DB: ${{ secrets.STAGING_POSTGRES_DB }}
+          POSTGRES_USER: ${{ secrets.STAGING_POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.STAGING_POSTGRES_PASSWORD }}
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          ACCESS_TOKEN_SECRET: ${{ secrets.STAGING_ACCESS_TOKEN_SECRET }}
+          CORS_ORIGINS: ${{ vars.STAGING_CORS_ORIGINS }}
+          OPENAI_API_KEY: ${{ secrets.STAGING_OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.STAGING_OPENAI_MODEL }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ]; then
+            echo "Missing variable: STAGING_VPS_HOST or STAGING_VPS_USER" >&2
+            exit 1
+          fi
+          test "$(printf '%s' "$SELECTED_SHA" | wc -c)" -ge 7
+
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$VPS_USER@$VPS_HOST" bash -s -- "$SELECTED_SHA" << 'REMOTESCRIPT'
           set -e
+          SELECTED_SHA="$1"
           DEPLOY_PATH="/var/www/staging.aaryacloud.com/AaryaCloudSource"
-          
-          echo "Starting deployment..."
+          PROJECT_NAME="aaryacloud-staging"
+
           mkdir -p $DEPLOY_PATH
           cd $DEPLOY_PATH
-          
+
           if [ ! -d .git ]; then
             git init
             git remote add origin https://github.com/rkrai2806-hash/AaryaCloudSource.git
           fi
-          
-          git fetch origin main
-          git merge --ff-only origin/main
-          
-          echo "Repository ready for deployment!"
+
+          git fetch --prune origin
+          git cat-file -e "${SELECTED_SHA}^{commit}"
+          git merge-base --is-ancestor "$SELECTED_SHA" origin/feature/aaryacloud-local-testing
+          git checkout --detach -f "$SELECTED_SHA"
+          git clean -fd --exclude='.env.staging'
+
+          test -f docker-compose.staging.yml
+          test -f ssl/cert.pem
+          test -f ssl/key.pem
+
+          docker compose version
+          docker network inspect aaryacloud-staging-edge >/dev/null 2>&1 || docker network create aaryacloud-staging-edge
+          docker network inspect aaryacloud-staging-private >/dev/null 2>&1 || true
           REMOTESCRIPT
-          
-          # Step 2: Write .env (not .env.production) via SSH tee
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} tee /var/www/staging.aaryacloud.com/AaryaCloudSource/.env > /dev/null << 'ENVFILE'
-          NODE_ENV=production
-          PORT=4000
-          DATABASE_URL=postgresql://aaryacloud:aaryacloud@postgres:5432/aaryacloud?schema=public
-          ACCESS_TOKEN_SECRET=${{ secrets.ACCESS_TOKEN_SECRET }}
-          CORS_ORIGINS=${{ secrets.CORS_ORIGINS }}
-          UPLOAD_DIR=/data/uploads
-          MAX_UPLOAD_BYTES=5000000
-          WEB_APP_URL=https://staging.aaryacloud.com
-          ADMIN_EMAIL=${{ secrets.ADMIN_EMAIL }}
-          ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}
+
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$VPS_USER@$VPS_HOST" tee /var/www/staging.aaryacloud.com/AaryaCloudSource/.env.staging > /dev/null << ENVFILE
+          STAGING_POSTGRES_DB=$POSTGRES_DB
+          STAGING_POSTGRES_USER=$POSTGRES_USER
+          STAGING_POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+          STAGING_DATABASE_URL=$DATABASE_URL
+          STAGING_ACCESS_TOKEN_SECRET=$ACCESS_TOKEN_SECRET
+          STAGING_CORS_ORIGINS=$CORS_ORIGINS
+          OPENAI_API_KEY=${OPENAI_API_KEY:-}
+          OPENAI_MODEL=${OPENAI_MODEL:-}
+          OPENAI_DAILY_REQUEST_LIMIT=20
           ENVFILE
-          
-          # Step 3: Start Docker Compose on VPS
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ${{ env.VPS_USER }}@${{ env.VPS_HOST }} << 'STARTDOCKER'
+
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$VPS_USER@$VPS_HOST" bash -s << 'STARTDOCKER'
           set -e
           cd /var/www/staging.aaryacloud.com/AaryaCloudSource
-          
-          echo "✅ .env deployed with secrets"
-          echo "Building and starting services without removing persistent volumes..."
-          docker compose up -d --build
-          docker compose restart nginx
-          docker compose ps
+          chmod 600 .env.staging
+
+          docker compose --project-name aaryacloud-staging \
+            -f docker-compose.staging.yml --env-file .env.staging \
+            up -d --build postgres
+
+          docker compose --project-name aaryacloud-staging \
+            -f docker-compose.staging.yml --env-file .env.staging \
+            run --rm api sh -c 'npx prisma migrate deploy'
+
+          docker compose --project-name aaryacloud-staging \
+            -f docker-compose.staging.yml --env-file .env.staging \
+            up -d --build api web
+
+          NGINX_CONTAINER="$(docker compose ps -q nginx 2>/dev/null | head -n 1)"
+          if [ -z "$NGINX_CONTAINER" ]; then
+            NGINX_CONTAINER="$(docker ps --filter 'publish=443' --format '{{.ID}}' | head -n 1)"
+          fi
+          test -n "$NGINX_CONTAINER"
+          if ! docker network inspect aaryacloud-staging-edge --format '{{range .Containers}}{{.Name}} {{end}}' | grep -qw "$(docker inspect --format '{{.Name}}' "$NGINX_CONTAINER" | sed 's#^/##')"; then
+            docker network connect aaryacloud-staging-edge "$NGINX_CONTAINER"
+          fi
+          docker restart "$NGINX_CONTAINER"
+
+          docker compose --project-name aaryacloud-staging \
+            -f docker-compose.staging.yml --env-file .env.staging ps
           STARTDOCKER
 
       - name: Health check
+        env:
+          VPS_HOST: ${{ vars.STAGING_VPS_HOST }}
         run: |
-          echo "Checking API health..."
           for i in {1..15}; do
-            echo "  Attempt $i/15..."
             if curl -fsS --max-time 5 https://staging.aaryacloud.com/api/v1/health | grep -q '"status":"ok"'; then
-              echo "✅ API is healthy"
+              echo "Staging API is healthy"
               exit 0
             fi
-            if [ $i -lt 15 ]; then
-              sleep 3
-            fi
+            sleep 3
           done
           echo "API health check failed"
           exit 1
