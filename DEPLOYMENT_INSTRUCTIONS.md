@@ -1,13 +1,19 @@
 # Staging deployment
 
-From the deployment checkout on the VPS, update the code and run
-`bash MANUAL_DEPLOYMENT.sh`. The script rebuilds the services, preserves the
-database and upload volumes, restarts Nginx, and checks API health. It stops
-if the checkout cannot be fast-forwarded or the certificate is missing.
+**Staging deployment is disabled in this checkout.** Do not run
+`MANUAL_DEPLOYMENT.sh`: the current Nginx container also serves another
+production site. Restarting it or changing its configuration can affect that
+site.
 
-Set `ACCESS_TOKEN_SECRET`, `CORS_ORIGINS`, and `WEB_APP_URL` in the
-deployment environment first. See [NGINX_SETUP.md](./NGINX_SETUP.md) for
-the frontend proxy, trusted certificate, and renewal configuration.
+The existing staging PostgreSQL data is in the `aaryacloudsource_postgres_data`
+Docker volume, and uploads are in `aaryacloudsource_upload_data`. Preserve
+these volumes and the existing database credentials. Creating a new volume
+would not migrate the existing data.
+
+Before enabling deployment, establish and verify a staging-only ingress
+approach, a backup and tested data migration or retention plan, trusted SSH
+host verification, and the staging environment secrets. Do not select or
+restart a container merely because it publishes port 443.
 
 Verify the public endpoints without disabling certificate validation:
 
@@ -16,6 +22,5 @@ curl -fI https://staging.aaryacloud.com/
 curl -f https://staging.aaryacloud.com/api/v1/health
 ```
 
-For failures, inspect `docker compose ps` and
-`docker compose logs --tail=100 api web nginx`. Do not run
-`docker compose down -v`: it deletes persistent database and upload data.
+Do not run `docker compose down -v`: it deletes persistent database and
+upload data.
