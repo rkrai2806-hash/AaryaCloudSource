@@ -152,7 +152,11 @@ jobs:
           git cat-file -e "${SELECTED_SHA}^{commit}"
           git merge-base --is-ancestor "$SELECTED_SHA" origin/feature/aaryacloud-local-testing
           git checkout --detach -f "$SELECTED_SHA"
-          git clean -fd --exclude='.env.staging'
+          git clean -fd \
+            --exclude='.env.staging' \
+            --exclude='.env' \
+            --exclude='ssl/' \
+            --exclude='certbot-webroot/'
 
           test -f docker-compose.staging.yml
           test -f ssl/cert.pem
