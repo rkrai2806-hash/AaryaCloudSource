@@ -29,6 +29,96 @@ enum MilestoneStatus {
   RELEASED
 }
 
+enum LeadStatus {
+  NEW
+  CONTACTED
+  CONVERTED
+  CLOSED
+}
+
+enum LeadSource {
+  DIRECT
+  SERVICE_PAGE
+  GUIDED_FORM
+}
+
+enum ContentKind {
+  BLOG
+  FAQ
+}
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model ContentEntry {
+  id               String        @id @default(uuid()) @db.Uuid
+  kind             ContentKind
+  slug             String        @db.VarChar(160)
+  title            String        @db.VarChar(200)
+  body             String        @db.Text
+  status           ContentStatus @default(DRAFT)
+  publishedAt      DateTime?     @map("published_at")
+  authorName       String?       @map("author_name") @db.VarChar(160)
+  authorBio        String?       @map("author_bio") @db.VarChar(1000)
+  category         String?       @db.VarChar(100)
+  tags             String[]      @default([])
+  featuredImageUrl String?       @map("featured_image_url") @db.VarChar(1000)
+  seoTitle         String?       @map("seo_title") @db.VarChar(200)
+  seoDescription   String?       @map("seo_description") @db.VarChar(320)
+  serviceSlug      String?       @map("service_slug") @db.VarChar(160)
+  aiApproved       Boolean       @default(false) @map("ai_approved")
+  version          Int           @default(1)
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  @@unique([kind, slug])
+  @@index([kind, status, publishedAt])
+  @@map("content_entries")
+}
+
+model AdminAudit {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String   @map("actor_id") @db.Uuid
+  action    String   @db.VarChar(80)
+  entityId  String   @map("entity_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("admin_audit")
+}
+
+model Lead {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String     @db.VarChar(160)
+  email     String     @db.VarChar(320)
+  phone     String?    @db.VarChar(40)
+  company   String?    @db.VarChar(200)
+  service   String?    @db.VarChar(160)
+  message   String     @db.Text
+  status    LeadStatus @default(NEW)
+  source    LeadSource @default(DIRECT)
+  consentAt DateTime   @map("consent_at")
+  closedAt  DateTime?  @map("closed_at")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@index([status, closedAt])
+  @@map("leads")
+}
+
+model AiDailyUsage {
+  day              DateTime @id @db.Date
+  requests         Int      @default(0)
+  measuredRequests Int      @default(0) @map("measured_requests")
+  inputTokens      Int      @default(0) @map("input_tokens")
+  outputTokens     Int      @default(0) @map("output_tokens")
+
+  @@map("ai_daily_usage")
+}
+
 model User {
   id              String           @id @default(uuid()) @db.Uuid
   email           String           @unique @db.VarChar(320)
@@ -84,6 +174,7 @@ model EngineerProfile {
   experience   Int
   workMode     String   @map("work_mode") @db.VarChar(80)
   verified     Boolean  @default(false)
+  reviewVersion Int     @default(1) @map("review_version")
   ndaPledged   Boolean  @default(false) @map("nda_pledged")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")

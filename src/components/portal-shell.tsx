@@ -244,7 +244,7 @@ export function PortalShell() {
       if (sessionUser.role !== "ENGINEER") {
         throw new Error("Create an IT professional account to submit a talent profile.");
       }
-      await apiRequest("/engineers/me", {
+      const { data } = await apiRequest<ApiEnvelope<{ profile: { id: string } }>>("/engineers/me", {
         method: "PUT",
         body: JSON.stringify({
           mastery: engineer.mastery,
@@ -253,6 +253,8 @@ export function PortalShell() {
           ndaPledged: true,
         }),
       });
+      setEngineers((current) => current.filter((item) => item.id !== data.profile.id));
+      return;
     }
     setEngineers((current) => [engineer, ...current]);
   };
@@ -475,7 +477,7 @@ export function PortalShell() {
               onOpenCommandCenter={() => setActiveTab(2)}
             />
           )}
-          {activeTab === 1 && <TalentHub onRegister={addEngineer} />}
+          {activeTab === 1 && <TalentHub onRegister={addEngineer} accountName={sessionUser?.name ?? null} />}
           {activeTab === 2 && (
             <CommandCenter
               tickets={tickets}

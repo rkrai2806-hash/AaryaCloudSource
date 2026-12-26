@@ -2,8 +2,8 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { motion } from "framer-motion";
-import { BadgeCheck, LockKeyhole, ShieldCheck, Wallet } from "lucide-react";
-import { useState } from "react";
+import { BadgeCheck, LockKeyhole, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import {
@@ -27,8 +27,10 @@ type TalentValues = z.infer<typeof talentSchema>;
 
 export function TalentHub({
   onRegister,
+  accountName,
 }: {
   onRegister: (engineer: Engineer) => Promise<void>;
+  accountName: string | null;
 }) {
   const [submitted, setSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -37,6 +39,7 @@ export function TalentHub({
     handleSubmit,
     watch,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<TalentValues>({
     resolver: zodResolver(talentSchema),
@@ -48,6 +51,9 @@ export function TalentHub({
       pledge: false,
     },
   });
+  useEffect(() => {
+    if (accountName) setValue("name", accountName);
+  }, [accountName, setValue]);
   const values = watch();
 
   const submit = async (data: TalentValues) => {
@@ -86,8 +92,10 @@ export function TalentHub({
               {...register("name")}
               autoComplete="name"
               placeholder="Your name"
+              readOnly={Boolean(accountName)}
               className="form-input mt-1.5"
             />
+            {accountName && <span className="mt-1 block text-xs text-slate-500">Your account name is used for your profile.</span>}
             {errors.name && (
               <span className="mt-1 block text-xs text-red-600">
                 {errors.name.message}
@@ -173,7 +181,9 @@ export function TalentHub({
           )}
           {submitted && (
             <p role="status" className="text-sm text-emerald-700">
-              Profile submitted and added to the Command Center talent pool.
+              {accountName
+                ? "Profile submitted for administrator review. It will appear in the talent pool after verification."
+                : "Demo profile added in this browser only. Sign in as an IT professional to submit a real profile."}
             </p>
           )}
         </form>
@@ -185,7 +195,7 @@ export function TalentHub({
           className="rounded-2xl bg-gradient-to-br from-blue-700 to-blue-500 p-6 text-white shadow-sm"
         >
           <div className="mb-4 text-xs uppercase tracking-[0.18em] text-blue-100">
-            Badge Preview
+            Profile preview
           </div>
           <div className="flex items-center gap-4">
             <div className="grid size-16 place-items-center rounded-full border-2 border-blue-200 bg-blue-400/20 text-blue-100">
@@ -202,10 +212,7 @@ export function TalentHub({
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
             <Badge>
-              <ShieldCheck size={12} /> Aaryacloud Verified
-            </Badge>
-            <Badge>
-              <Wallet size={12} /> Escrow-Ready Engineer
+              <ShieldCheck size={12} /> Administrator review required
             </Badge>
             {values.pledge && (
               <Badge>
@@ -222,19 +229,19 @@ export function TalentHub({
               <span className="grid size-6 shrink-0 place-items-center rounded-full bg-blue-50 text-xs font-bold text-blue-700">
                 1
               </span>
-              Skills &amp; identity verification by Aaryacloud.
+              Submit your profile and preferred work mode.
             </li>
             <li className="flex gap-3">
               <span className="grid size-6 shrink-0 place-items-center rounded-full bg-blue-50 text-xs font-bold text-blue-700">
                 2
               </span>
-              AI matches you to NDA-protected, escrow-funded projects.
+              An administrator reviews the profile before verification.
             </li>
             <li className="flex gap-3">
               <span className="grid size-6 shrink-0 place-items-center rounded-full bg-blue-50 text-xs font-bold text-blue-700">
                 3
               </span>
-              Get paid on every approved milestone — no chasing clients.
+              Verified profiles can be considered for suitable opportunities.
             </li>
           </ol>
         </Card>

@@ -12,6 +12,9 @@ import { prisma } from "./db.js";
 import { authRoutes, requireAuth, requireRole } from "./auth.js";
 import { dashboardMonths } from "./admin-dashboard.js";
 import { chatRequestSchema, requestChatReply } from "./chat.js";
+import { leadInputSchema, leadStatusSchema } from "./leads.js";
+import { openAiRequestSchema, requestOpenAiReply } from "./openai-assistant.js";
+import { aiApprovalSchema, contentInputSchema } from "./content.js";
 import { asyncRoute, HttpError } from "./http.js";
 
 const { Role: RoleEnum, TicketStatus: TicketStatusEnum } = pkg;
@@ -89,10 +92,309 @@ function assertTicketAccess(
 export const router = Router();
 
 let chatInProgress = false;
+let openAiInProgress = false;
 
 router.get("/health", (_request, response) => {
   response.json({ data: { status: "ok" } });
 });
+
+router.get("/assistant/status", (_request, response) => {
+  response.set("Cache-Control", "no-store");
+  response.json({ data: { enabled: Boolean(config.OPENAI_API_KEY && config.OPENAI_MODEL) } });
+});
+
+router.post(
+  "/assistant",
+  asyncRoute(async (request, response) => {
+    const { messages, webSearchConsent } = openAiRequestSchema.parse(request.body);
+    if (!config.OPENAI_API_KEY || !config.OPENAI_MODEL) {
+      throw new HttpError(503, "The assistant is not configured. Please use the enquiry form.", "ASSISTANT_UNAVAILABLE");
+    }
+    if (openAiInProgress) {
+      throw new HttpError(503, "The assistant is busy. Please try again shortly.", "ASSISTANT_BUSY");
+    }
+    openAiInProgress = true;
+    try {
+      const reservations = await prisma.$queryRaw<{ day: Date }[]>`
+        INSERT INTO "ai_daily_usage" ("day", "requests")
+        VALUES ((CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date, 1)
+        ON CONFLICT ("day") DO UPDATE SET "requests" = "ai_daily_usage"."requests" + 1
+        WHERE "ai_daily_usage"."requests" < ${config.OPENAI_DAILY_REQUEST_LIMIT}
+        RETURNING "day"
+      `;
+      const reservation = reservations[0];
+      if (!reservation) {
+        throw new HttpError(429, "The daily assistant limit has been reached. Please use the enquiry form.", "ASSISTANT_DAILY_LIMIT");
+      }
+      const lastMessage = messages.at(-1);
+      if (!lastMessage) throw new HttpError(400, "A visitor message is required.", "INVALID_MESSAGE");
+      const terms = [...new Set(lastMessage.content.match(/[\p{L}\p{N}]{3,}/gu) ?? [])].slice(0, 5);
+      const entries = terms.length === 0 ? [] : await prisma.contentEntry.findMany({
+        where: {
+          status: "PUBLISHED",
+          publishedAt: { lte: new Date() },
+          aiApproved: true,
+          OR: terms.flatMap((term) => [
+            { title: { contains: term, mode: "insensitive" as const } },
+            { body: { contains: term, mode: "insensitive" as const } },
+          ]),
+        },
+        select: { kind: true, slug: true, title: true, body: true },
+        orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+        take: 4,
+      });
+      const knowledge = entries.map((entry) => ({
+        title: entry.title,
+        url: `/${entry.kind === "BLOG" ? "blog" : "faq"}/${entry.slug}`,
+        excerpt: entry.body.slice(0, 800),
+      }));
+      const { reply, usage, citations } = await requestOpenAiReply(messages, config.OPENAI_API_KEY, config.OPENAI_MODEL, knowledge, webSearchConsent);
+      if (usage) {
+        await prisma.aiDailyUsage.update({
+          where: { day: reservation.day },
+          data: {
+            measuredRequests: { increment: 1 },
+            inputTokens: { increment: usage.input_tokens },
+            outputTokens: { increment: usage.output_tokens },
+          },
+        });
+      }
+      response.set("Cache-Control", "no-store");
+      response.json({ data: { reply, citations, sources: knowledge.map(({ title, url }) => ({ title, url })) } });
+    } finally {
+      openAiInProgress = false;
+    }
+  }),
+);
+
+router.get(
+  "/admin/ai-usage",
+  requireAuth,
+  requireRole(RoleEnum.ADMIN),
+  asyncRoute(async (_request, response) => {
+    const usage = await prisma.aiDailyUsage.findMany({ orderBy: { day: "desc" }, take: 30 });
+    response.set("Cache-Control", "private, no-store");
+    response.json({ data: { usage, dailyRequestLimit: config.OPENAI_DAILY_REQUEST_LIMIT, estimatedCost: null } });
+  }),
+);
+
+router.post(
+  "/leads",
+  asyncRoute(async (request, response) => {
+    const input = leadInputSchema.parse(request.body);
+    await prisma.lead.create({
+      data: {
+        name: input.name,
+        email: input.email,
+        phone: input.phone,
+        company: input.company,
+        service: input.service,
+        message: input.message,
+        source: input.source,
+        consentAt: new Date(),
+      },
+    });
+    response.set("Cache-Control", "no-store");
+    response.status(201).json({ data: { received: true } });
+  }),
+);
+
+router.get(
+  "/admin/leads",
+  requireAuth,
+  requireRole(RoleEnum.ADMIN),
+  asyncRoute(async (request, response) => {
+    const { page, pageSize } = getPagination(request);
+    const [leads, total] = await Promise.all([
+      prisma.lead.findMany({
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      prisma.lead.count(),
+    ]);
+    response.set("Cache-Control", "private, no-store");
+    response.json({ data: { leads, total, page, pageSize } });
+  }),
+);
+
+router.patch(
+  "/admin/leads/:id",
+  requireAuth,
+  requireRole(RoleEnum.ADMIN),
+  asyncRoute(async (request, response) => {
+    const id = uuid.parse(request.params.id);
+    const input = leadStatusSchema.parse(request.body);
+    const lead = await prisma.$transaction(async (transaction) => {
+      const terminal = input.status === "CLOSED" || input.status === "CONVERTED";
+      if (terminal) {
+        await transaction.lead.updateMany({
+          where: { id, status: { notIn: ["CLOSED", "CONVERTED"] } },
+          data: { status: input.status, closedAt: new Date() },
+        });
+      }
+      const updated = await transaction.lead.update({
+        where: { id },
+        data: terminal ? { status: input.status } : { status: input.status, closedAt: null },
+      });
+      await transaction.adminAudit.create({
+        data: { actorId: request.auth!.userId, action: `lead.status.${input.status}`, entityId: id },
+      });
+      return updated;
+    });
+    response.set("Cache-Control", "private, no-store");
+    response.json({ data: { lead } });
+  }),
+);
+
+router.get(
+  "/admin/lead-analytics",
+  requireAuth,
+  requireRole(RoleEnum.ADMIN),
+  asyncRoute(async (_request, response) => {
+    const [bySource, byStatus] = await Promise.all([
+      prisma.lead.groupBy({ by: ["source"], _count: { _all: true } }),
+      prisma.lead.groupBy({ by: ["status"], _count: { _all: true } }),
+    ]);
+    response.set("Cache-Control", "private, no-store");
+    response.json({ data: { bySource, byStatus } });
+  }),
+);
+
+router.get(
+  "/admin/content",
+  requireAuth,
+  requireRole(RoleEnum.ADMIN),
+  asyncRoute(async (request, response) => {
+    const { page, pageSize } = getPagination(request);
+    const [entries, total] = await Promise.all([
+      prisma.contentEntry.findMany({ orderBy: [{ updatedAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
+      prisma.contentEntry.count(),
+    ]);
+    response.set("Cache-Control", "private, no-store");
+    response.json({ data: { entries, total, page, pageSize } });
+  }),
+);
+
+router.post(
+  "/admin/content",
+  requireAuth,
+  requireRole(RoleEnum.ADMIN),
+  asyncRoute(async (request, response) => {
+    const input = contentInputSchema.parse(request.body);
+    const entry = await prisma.$transaction(async (transaction) => {
+      const created = await transaction.contentEntry.create({ data: input });
+      await transaction.adminAudit.create({ data: { actorId: request.auth!.userId, action: "content.create", entityId: created.id } });
+      return created;
+    });
+    response.set("Cache-Control", "private, no-store");
+    response.status(201).json({ data: { entry } });
+  }),
+);
+
+router.put(
+  "/admin/content/:id",
+  requireAuth,
+  requireRole(RoleEnum.ADMIN),
+  asyncRoute(async (request, response) => {
+    const id = uuid.parse(request.params.id);
+    const { version, data: input } = z.object({
+      version: z.number().int().positive(),
+      data: contentInputSchema,
+    }).strict().parse(request.body);
+    const entry = await prisma.$transaction(async (transaction) => {
+      const result = await transaction.contentEntry.updateMany({ where: { id, version }, data: { ...input, aiApproved: false, version: { increment: 1 } } });
+      if (result.count === 0) throw new HttpError(409, "Content changed or no longer exists. Reload before editing it.", "CONTENT_EDIT_STALE");
+      const updated = await transaction.contentEntry.findUniqueOrThrow({ where: { id } });
+      await transaction.adminAudit.create({ data: { actorId: request.auth!.userId, action: "content.update", entityId: id } });
+      return updated;
+    });
+    response.set("Cache-Control", "private, no-store");
+    response.json({ data: { entry } });
+  }),
+);
+
+router.post(
+  "/admin/content/:id/ai-approval",
+  requireAuth,
+  requireRole(RoleEnum.ADMIN),
+  asyncRoute(async (request, response) => {
+    const id = uuid.parse(request.params.id);
+    const { approved, version } = aiApprovalSchema.parse(request.body);
+    const entry = await prisma.$transaction(async (transaction) => {
+      const result = await transaction.contentEntry.updateMany({ where: { id, version }, data: { aiApproved: approved, version: { increment: 1 } } });
+      if (result.count === 0) throw new HttpError(409, "Content changed or no longer exists. Reload before reviewing it.", "CONTENT_REVIEW_STALE");
+      const updated = await transaction.contentEntry.findUniqueOrThrow({ where: { id } });
+      await transaction.adminAudit.create({ data: { actorId: request.auth!.userId, action: approved ? "content.ai_approve" : "content.ai_revoke", entityId: id } });
+      return updated;
+    });
+    response.set("Cache-Control", "private, no-store");
+    response.json({ data: { entry } });
+  }),
+);
+
+router.get(
+  "/admin/audit",
+  requireAuth,
+  requireRole(RoleEnum.ADMIN),
+  asyncRoute(async (request, response) => {
+    const { page, pageSize } = getPagination(request);
+    const [entries, total] = await Promise.all([
+      prisma.adminAudit.findMany({ orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
+      prisma.adminAudit.count(),
+    ]);
+    response.set("Cache-Control", "private, no-store");
+    response.json({ data: { entries, total, page, pageSize } });
+  }),
+);
+
+router.get(
+  "/content",
+  asyncRoute(async (request, response) => {
+    const query = z.object({
+      kind: z.enum(["BLOG", "FAQ"]),
+      q: z.string().trim().min(1).max(100).optional(),
+      page: z.coerce.number().int().min(1).default(1),
+      pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    }).parse(request.query);
+    const where = {
+      kind: query.kind,
+      status: "PUBLISHED" as const,
+      publishedAt: { lte: new Date() },
+      ...(query.q ? { OR: [{ title: { contains: query.q, mode: "insensitive" as const } }, { body: { contains: query.q, mode: "insensitive" as const } }] } : {}),
+    };
+    const select = {
+      kind: true, slug: true, title: true, body: true, publishedAt: true, authorName: true,
+      authorBio: true, category: true, tags: true, featuredImageUrl: true, seoTitle: true,
+      seoDescription: true, serviceSlug: true,
+    } as const;
+    const [entries, total] = await Promise.all([
+      prisma.contentEntry.findMany({ where, select, orderBy: [{ publishedAt: "desc" }, { id: "desc" }], skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
+      prisma.contentEntry.count({ where }),
+    ]);
+    response.set("Cache-Control", "no-store");
+    response.json({ data: { entries, total, page: query.page, pageSize: query.pageSize } });
+  }),
+);
+
+router.get(
+  "/content/:kind/:slug",
+  asyncRoute(async (request, response) => {
+    const kind = z.enum(["BLOG", "FAQ"]).parse(request.params.kind);
+    const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(160).parse(request.params.slug);
+    const entry = await prisma.contentEntry.findFirst({
+      where: { kind, slug, status: "PUBLISHED", publishedAt: { lte: new Date() } },
+      select: {
+        kind: true, slug: true, title: true, body: true, publishedAt: true, authorName: true,
+        authorBio: true, category: true, tags: true, featuredImageUrl: true, seoTitle: true,
+        seoDescription: true, serviceSlug: true,
+      },
+    });
+    if (!entry) throw new HttpError(404, "Content not found.", "NOT_FOUND");
+    response.set("Cache-Control", "no-store");
+    response.json({ data: { entry } });
+  }),
+);
 
 router.post(
   "/chat",
@@ -492,6 +794,8 @@ router.put(
         experience: input.experience,
         workMode: input.workMode,
         ndaPledged: input.ndaPledged,
+        verified: false,
+        reviewVersion: { increment: 1 },
       },
     });
     response.json({ data: { profile } });
@@ -504,11 +808,29 @@ router.patch(
   requireRole(RoleEnum.ADMIN),
   asyncRoute(async (request, response) => {
     const id = uuid.parse(request.params.id);
-    const input = z.object({ verified: z.boolean() }).parse(request.body);
-    const profile = await prisma.engineerProfile.update({
-      where: { id },
-      data: { verified: input.verified },
+    const input = z.object({
+      verified: z.boolean(),
+      expectedVersion: z.number().int().positive().optional(),
+    }).parse(request.body);
+    const profile = await prisma.$transaction(async (transaction) => {
+      if (input.expectedVersion !== undefined) {
+        const result = await transaction.engineerProfile.updateMany({
+          where: { id, reviewVersion: input.expectedVersion },
+          data: { verified: input.verified, reviewVersion: { increment: 1 } },
+        });
+        if (result.count === 0) {
+          throw new HttpError(409, "The profile changed or no longer exists. Reload before reviewing it.", "PROFILE_REVIEW_STALE");
+        }
+      } else {
+        await transaction.engineerProfile.update({ where: { id }, data: { verified: input.verified, reviewVersion: { increment: 1 } } });
+      }
+      const updated = await transaction.engineerProfile.findUniqueOrThrow({ where: { id } });
+      await transaction.adminAudit.create({
+        data: { actorId: request.auth!.userId, action: input.verified ? "talent.verify" : "talent.revoke", entityId: id },
+      });
+      return updated;
     });
+    response.set("Cache-Control", "private, no-store");
     response.json({ data: { profile } });
   }),
 );

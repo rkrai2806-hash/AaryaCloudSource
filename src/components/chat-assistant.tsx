@@ -80,6 +80,7 @@ export function ChatAssistant() {
         <section
           id={panelId}
           aria-label="Aaryacloud assistant"
+          data-whatsapp-assistant-open
           className="flex max-h-[min(34rem,calc(100dvh-6rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
         >
           <div className="flex items-center justify-between gap-3 bg-slate-900 px-4 py-3.5 text-white">
@@ -151,6 +152,7 @@ export function ChatAssistant() {
           </div>
 
           <div className="border-t border-slate-200 bg-white p-3">
+            <div data-whatsapp-container="assistant" />
             <p className="mb-2 text-[11px] leading-4 text-slate-500">
               AI can make mistakes. Don&apos;t share passwords or confidential information.
             </p>

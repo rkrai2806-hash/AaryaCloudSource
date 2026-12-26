@@ -4,9 +4,15 @@ Responsive recreation of the supplied Aaryacloud prototype, extended with accoun
 
 ## Site entry points
 
-- `/` serves the AaryaCloud public landing-page prototype.
+- `/` serves the AaryaCloud public landing page and guided enquiry form.
+- `/services` and `/services/<service>` serve crawlable technology service pages.
 - `/portal` opens the existing client, talent, and command-center portal, linked from the landing-page navigation as **Aaryacloud Portal**.
-- The public site's visual theme is in `public/landing-theme.css`; the prototype's enquiry and AI forms remain unconnected.
+- The public site's visual theme is in `public/landing-theme.css`. The homepage offers a guided enquiry form. An optional OpenAI assistant is available only when configured and after the visitor explicitly consents. Public enquiries require consent and are available to administrators in `/admin`.
+- The website reverse proxy must route `/api/v1/` to the API for the public enquiry form. Deploy the additive Prisma migrations before enabling it.
+- Enquiries remain available until closed. Closed enquiries are deleted after 12 months by an hourly API maintenance task; reopening an enquiry clears its closure date. Backups have their own retention and must be managed separately.
+- OpenAI is disabled unless `OPENAI_API_KEY` and `OPENAI_MODEL` are configured privately for the API. `OPENAI_DAILY_REQUEST_LIMIT` defaults to 20 requests per UTC day, including failed provider requests. The admin dashboard shows request and reported token counts; costs must be checked with the provider. The knowledge base starts empty; only published content separately approved by an administrator can be retrieved. Optional web search requires separate visitor consent and is limited to one tool call per request.
+- Administrators can create and schedule plain-text blog articles and FAQs in `/admin`, review and approve them for AI retrieval, and inspect administrative audit entries. Any edit revokes AI approval. The web server uses `INTERNAL_API_URL` to read published content; its Docker default is `http://api:4000/api/v1`.
+- Service-page canonical URLs and the sitemap default to the staging domain. Set `NEXT_PUBLIC_SITE_URL` at build time for any other environment. Staging's robots policy disallows indexing; other configured domains exclude private portal and API paths.
 
 ## 1. Requirements analysis
 
@@ -23,7 +29,7 @@ The NDA is a modal shared by the client flow. The UI also includes responsive na
 - **Authentication:** client/engineer signup, login/logout, 15-minute JWT access cookie, hashed rotating refresh tokens, forgot/reset password.
 - **Authorization:** `CLIENT`, `ENGINEER`, and `ADMIN` roles. Admin account provisioning is an explicit seed step; public signup cannot create admins.
 - **Client work:** validated electronic NDA record; ticket CRUD; industry/domain filters; server-side search, sorting and pagination; generated milestone records.
-- **Talent:** self-managed engineer profile; public directory exposes verified profiles; admin verification endpoint.
+- **Talent:** IT professionals submit profiles from the portal; administrators review and verify profiles in `/admin`. Resubmitting a profile revokes its verification until reviewed again. The authenticated directory exposes only verified profiles to non-admin users.
 - **Command Center:** project-to-engineer matching UI, admin-only invitations persisted with a notification.
 - **Admin dashboard:** `/admin` shows administrator-only client and talent totals, six months of activity, request status, and recent records from the database. Demo-only browser interactions are not included.
 - **Website assistant:** a public, rate-limited chat widget offers general guidance using a locally hosted Ollama model. It has no account-record access; conversations stay in browser memory and are not stored by the application.
@@ -85,6 +91,7 @@ Base path: `/api/v1`. Full OpenAPI definition: [`docs/openapi.yaml`](./docs/open
 | Files | `POST /uploads`; `GET /uploads/:id` |
 | Operations | `GET /health` |
 | Assistant | `POST /chat` (public, rate-limited) |
+| Enquiries | `POST /leads` (public, rate-limited and consent-required); `GET /admin/leads`, `PATCH /admin/leads/:id` (admin) |
 
 Ticket and directory list endpoints support `q`, filters, `sort`, `order`, `page`, and `pageSize` (maximum 100). Responses use `{ data, meta }` for paginated data and a consistent `{ error: { code, message, details? } }` shape for failures.
 
@@ -121,8 +128,8 @@ docker-compose.yml
 
 Requirements: Node.js 22+, npm, Docker Desktop.
 
-1. Start PostgreSQL: `docker compose up -d postgres`
-2. Copy `api/.env.example` to `api/.env`, then set a unique `ACCESS_TOKEN_SECRET` (at least 32 random characters). Set `SMTP_URL` for password reset mail.
+1. Set `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `DATABASE_URL` in the shell or an untracked project `.env` file. Use a unique strong database password and URL-encode credentials in `DATABASE_URL`; its host must be `postgres` for the Compose API. Start PostgreSQL: `docker compose up -d postgres`.
+2. Copy `api/.env.example` to `api/.env`. Set its `DATABASE_URL` to the same database credentials with host `localhost`, and set a unique `ACCESS_TOKEN_SECRET` (at least 32 random characters). Set `SMTP_URL` for password reset mail.
 3. Install and initialize the API:
 
    ```powershell
@@ -133,10 +140,10 @@ Requirements: Node.js 22+, npm, Docker Desktop.
    npm run dev --prefix api
    ```
 
-4. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL=http://localhost:4000/api/v1`.
+4. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL=/api/v1`. The development server proxies these requests to `http://127.0.0.1:4000/api/v1`; set `INTERNAL_API_URL` if the local API uses another address.
 5. In another terminal, run `npm install` and `npm run dev`.
 
-Open `http://localhost:3000`. To run the API and PostgreSQL together in Docker, set `ACCESS_TOKEN_SECRET` and `CORS_ORIGINS` in the environment and run `docker compose up --build`.
+Open `http://localhost:3000`. To run the API and PostgreSQL together in Docker, also set `ACCESS_TOKEN_SECRET` and `CORS_ORIGINS` in the environment and run `docker compose up --build`. PostgreSQL and API host ports bind to localhost only.
 
 The assistant requires the local Ollama service and model. After starting Compose, download the Apache-2.0-licensed model once with `docker compose exec ollama ollama pull qwen2.5:1.5b-instruct`. Model files persist in the `ollama_data` volume. The service is not exposed as a host port and is limited to one CPU and 2 GB of memory. Chat is limited to 12 requests per IP per 15 minutes, 10 requests globally per minute, and one active inference per API process. On a CPU, replies may take time; if the model is missing or unavailable, the widget displays an error rather than simulating a reply.
 
@@ -145,6 +152,7 @@ The assistant requires the local Ollama service and model. After starting Compos
 | Variable | Required | Purpose |
 |---|---:|---|
 | `NEXT_PUBLIC_API_URL` | Yes for API-backed UI | Public API base URL |
+| `WHATSAPP_BUSINESS_NUMBER` | No | WhatsApp Business number in international format (8–15 digits, optionally prefixed with `+`; for example `+14155550123`). Set at web runtime; unset or invalid values hide WhatsApp links. The number is public to visitors. |
 | `DATABASE_URL` | Yes | PostgreSQL connection |
 | `ACCESS_TOKEN_SECRET` | Yes | JWT signing secret; use a random 256-bit+ secret |
 | `CORS_ORIGINS` | Yes | Comma-separated exact frontend origins |

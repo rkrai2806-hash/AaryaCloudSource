@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   ArrowLeft,
   BadgeCheck,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { AuthBrand } from "@/components/auth-brand";
+import { AdminContent } from "@/components/admin-content";
 import { Badge, Button, Card } from "@/components/ui/primitives";
 import { apiRequest, ApiError } from "@/lib/api-client";
 
@@ -36,6 +38,53 @@ type DashboardReport = {
       user: { name: string };
     }[];
   };
+};
+
+type Lead = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  company: string | null;
+  service: string | null;
+  message: string;
+  status: "NEW" | "CONTACTED" | "CONVERTED" | "CLOSED";
+  source: "DIRECT" | "SERVICE_PAGE" | "GUIDED_FORM";
+  createdAt: string;
+  consentAt: string;
+};
+
+type LeadReport = {
+  data: { leads: Lead[]; total: number; page: number; pageSize: number };
+};
+
+type AiUsageReport = {
+  data: {
+    dailyRequestLimit: number;
+    usage: { day: string; requests: number; measuredRequests: number; inputTokens: number; outputTokens: number }[];
+  };
+};
+
+type LeadAnalyticsReport = {
+  data: {
+    bySource: { source: string; _count: { _all: number } }[];
+    byStatus: { status: string; _count: { _all: number } }[];
+  };
+};
+
+type TalentReport = {
+  data: {
+    engineers: {
+      id: string;
+      mastery: string;
+      experience: number;
+      workMode: string;
+      verified: boolean;
+      reviewVersion: number;
+      user: { name: string };
+    }[];
+  };
+  meta: { total: number; pageSize: number };
 };
 
 const series = [
@@ -230,6 +279,208 @@ export function AdminDashboard() {
           )}
         </Card>
       </div>
+      <TalentManagement />
+      <LeadManagement />
+      <LeadAnalytics />
+      <AiUsage />
+      <AdminContent />
     </main>
+  );
+}
+
+function TalentManagement() {
+  const [page, setPage] = useState(1);
+  const queryClient = useQueryClient();
+  const report = useQuery({
+    queryKey: ["admin-talent", page],
+    queryFn: () => apiRequest<TalentReport>(`/engineers?page=${page}&pageSize=20&sort=createdAt&order=desc`),
+    retry: false,
+    gcTime: 0,
+  });
+  const verify = useMutation({
+    mutationFn: ({ id, verified, expectedVersion }: { id: string; verified: boolean; expectedVersion: number }) =>
+      apiRequest(`/engineers/${id}/verification`, {
+        method: "PATCH",
+        body: JSON.stringify({ verified, expectedVersion }),
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-talent"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-audit"] }),
+      ]);
+    },
+    onError: async (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        await queryClient.invalidateQueries({ queryKey: ["admin-talent"] });
+      }
+    },
+  });
+
+  return (
+    <Card className="mt-5">
+      <h2 className="text-lg font-bold text-blue-950">Talent review</h2>
+      <p className="mt-2 text-sm text-slate-600">Review profile details before verification. A resubmitted profile requires a new review.</p>
+      {report.isPending && <p className="mt-4 text-sm text-slate-600">Loading profiles...</p>}
+      {report.error && <p role="alert" className="mt-4 text-sm text-red-700">{report.error.message}</p>}
+      {verify.error && <p role="alert" className="mt-4 text-sm text-red-700">{verify.error.message}</p>}
+      {report.data && (
+        <>
+          {report.data.data.engineers.length === 0 ? <p className="mt-4 text-sm text-slate-500">No profiles on this page.</p> : (
+            <ul className="mt-4 divide-y divide-slate-100">
+              {report.data.data.engineers.map((profile) => (
+                <li key={profile.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-semibold text-blue-950">{profile.user.name}</p>
+                    <p className="mt-1 text-sm text-slate-600">{profile.mastery} · {profile.experience} years · {profile.workMode}</p>
+                    <p className="mt-1 text-xs text-slate-500">{profile.verified ? "Verified" : "Awaiting review"}</p>
+                  </div>
+                  <Button type="button" variant="outline" disabled={verify.isPending} onClick={() => verify.mutate({ id: profile.id, verified: !profile.verified, expectedVersion: profile.reviewVersion })}>
+                    {profile.verified ? "Revoke verification" : "Verify profile"}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-4 flex items-center gap-3 text-sm">
+            <Button type="button" variant="outline" disabled={page === 1} onClick={() => setPage((value) => value - 1)}>Previous</Button>
+            <span>Page {page} · {report.data.meta.total} profiles</span>
+            <Button type="button" variant="outline" disabled={page * report.data.meta.pageSize >= report.data.meta.total} onClick={() => setPage((value) => value + 1)}>Next</Button>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function LeadAnalytics() {
+  const report = useQuery({
+    queryKey: ["admin-lead-analytics"],
+    queryFn: () => apiRequest<LeadAnalyticsReport>("/admin/lead-analytics"),
+    retry: false,
+    gcTime: 0,
+  });
+  return (
+    <Card className="mt-5">
+      <h2 className="text-lg font-bold text-blue-950">Enquiry analytics</h2>
+      {report.isPending && <p className="mt-3 text-sm text-slate-600">Loading analytics...</p>}
+      {report.error && <p role="alert" className="mt-3 text-sm text-red-700">{report.error.message}</p>}
+      {report.data && (
+        <>
+          <p className="mt-2 text-sm text-slate-600">Counts reflect currently retained enquiries. Converted status is set by an administrator; expired records are excluded.</p>
+          <div className="mt-4 grid gap-5 sm:grid-cols-2">
+            <div><h3 className="font-semibold">By source</h3>{report.data.data.bySource.length === 0 ? <p className="mt-2 text-sm text-slate-500">No enquiries.</p> : report.data.data.bySource.map((item) => <p key={item.source} className="mt-1 text-sm capitalize text-slate-600">{statusLabel(item.source)}: {item._count._all}</p>)}</div>
+            <div><h3 className="font-semibold">By status</h3>{report.data.data.byStatus.length === 0 ? <p className="mt-2 text-sm text-slate-500">No enquiries.</p> : report.data.data.byStatus.map((item) => <p key={item.status} className="mt-1 text-sm capitalize text-slate-600">{statusLabel(item.status)}: {item._count._all}</p>)}</div>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function AiUsage() {
+  const report = useQuery({
+    queryKey: ["admin-ai-usage"],
+    queryFn: () => apiRequest<AiUsageReport>("/admin/ai-usage"),
+    retry: false,
+    gcTime: 0,
+  });
+  return (
+    <Card className="mt-5">
+      <h2 className="text-lg font-bold text-blue-950">OpenAI usage</h2>
+      {report.isPending && <p className="mt-4 text-sm text-slate-600">Loading usage...</p>}
+      {report.error && <p role="alert" className="mt-4 text-sm text-red-700">{report.error.message}</p>}
+      {report.data && (
+        <>
+          <p className="mt-2 text-sm text-slate-600">Daily limit: {report.data.data.dailyRequestLimit} requests (UTC). Failed requests count toward the limit.</p>
+          <p className="mt-1 text-sm text-slate-600">Cost is not calculated; check the provider&apos;s billing dashboard. Token totals exclude requests without reported usage.</p>
+          {report.data.data.usage.length === 0 ? <p className="mt-4 text-sm text-slate-500">No OpenAI requests recorded.</p> : (
+            <ul className="mt-4 divide-y divide-slate-100">
+              {report.data.data.usage.map((day) => (
+                <li key={day.day} className="py-2 text-sm text-slate-700">
+                  {dateLabel(day.day)} · {day.requests} requests · {day.inputTokens.toLocaleString()} input / {day.outputTokens.toLocaleString()} output tokens · {day.measuredRequests} measured
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function LeadManagement() {
+  const [page, setPage] = useState(1);
+  const queryClient = useQueryClient();
+  const report = useQuery({
+    queryKey: ["admin-leads", page],
+    queryFn: () => apiRequest<LeadReport>(`/admin/leads?page=${page}&pageSize=20`),
+    retry: false,
+    gcTime: 0,
+  });
+  const update = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: Lead["status"] }) =>
+      apiRequest(`/admin/leads/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["admin-leads"] });
+      await queryClient.invalidateQueries({ queryKey: ["admin-lead-analytics"] });
+      await queryClient.invalidateQueries({ queryKey: ["admin-audit"] });
+    },
+  });
+
+  return (
+    <Card className="mt-5">
+      <h2 className="text-lg font-bold text-blue-950">Customer enquiries</h2>
+      {report.isPending && <p className="mt-4 text-sm text-slate-600">Loading enquiries...</p>}
+      {report.error && <p role="alert" className="mt-4 text-sm text-red-700">{report.error.message}</p>}
+      {update.error && <p role="alert" className="mt-4 text-sm text-red-700">{update.error.message}</p>}
+      {report.data && (
+        <>
+          {report.data.data.leads.length === 0 ? (
+            <p className="mt-4 text-sm text-slate-500">No enquiries on this page.</p>
+          ) : (
+            <ul className="mt-4 divide-y divide-slate-100">
+              {report.data.data.leads.map((lead) => (
+                <li key={lead.id} className="space-y-2 py-4 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold text-blue-950">{lead.name} · {dateLabel(lead.createdAt)}</p>
+                    <label className="text-slate-600">
+                      Status{" "}
+                      <select
+                        aria-label={`Status for enquiry from ${lead.name}`}
+                        className="rounded border border-slate-300 p-1"
+                        value={lead.status}
+                        disabled={update.isPending}
+                        onChange={(event) => {
+                          const status = event.target.value;
+                          if (status === "NEW" || status === "CONTACTED" || status === "CONVERTED" || status === "CLOSED") {
+                            update.mutate({ id: lead.id, status });
+                          }
+                        }}
+                      >
+                        <option value="NEW">New</option>
+                        <option value="CONTACTED">Contacted</option>
+                        <option value="CONVERTED">Converted</option>
+                        <option value="CLOSED">Closed</option>
+                      </select>
+                    </label>
+                  </div>
+                  <p className="break-all text-slate-600">{lead.email}{lead.phone ? ` · ${lead.phone}` : ""}</p>
+                  <p className="text-xs text-slate-500">Source: {statusLabel(lead.source)}</p>
+                  {(lead.company || lead.service) && <p className="text-slate-600">{[lead.company, lead.service].filter(Boolean).join(" · ")}</p>}
+                  <p className="whitespace-pre-wrap break-words text-slate-700">{lead.message}</p>
+                  <p className="text-xs text-slate-500">Consent recorded {dateLabel(lead.consentAt)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-4 flex items-center gap-3 text-sm">
+            <Button type="button" variant="outline" disabled={page === 1} onClick={() => setPage((value) => value - 1)}>Previous</Button>
+            <span>Page {page} · {report.data.data.total} enquiries</span>
+            <Button type="button" variant="outline" disabled={page * report.data.data.pageSize >= report.data.data.total} onClick={() => setPage((value) => value + 1)}>Next</Button>
+          </div>
+        </>
+      )}
+    </Card>
   );
 }
