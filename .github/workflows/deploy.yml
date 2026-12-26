@@ -67,8 +67,11 @@ jobs:
           SSH_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
           KNOWN_HOSTS: ${{ secrets.STAGING_VPS_KNOWN_HOSTS }}
         run: |
-          if [ -z "$SSH_KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
-            echo "Missing secret: VPS_SSH_PRIVATE_KEY or STAGING_VPS_KNOWN_HOSTS" >&2
+          missing=""
+          [ -n "$SSH_KEY" ] || missing="$missing VPS_SSH_PRIVATE_KEY"
+          [ -n "$KNOWN_HOSTS" ] || missing="$missing STAGING_VPS_KNOWN_HOSTS"
+          if [ -n "$missing" ]; then
+            echo "Missing secret:$missing" >&2
             exit 1
           fi
           mkdir -p ~/.ssh
