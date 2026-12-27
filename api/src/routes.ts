@@ -14,6 +14,7 @@ import { dashboardMonths } from "./admin-dashboard.js";
 import { chatRequestSchema, requestChatReply } from "./chat.js";
 import { leadInputSchema, leadStatusSchema } from "./leads.js";
 import { openAiRequestSchema, requestOpenAiReply } from "./openai-assistant.js";
+import { fetchPublishedServices, requestHomepageReply } from "./home-assistant.js";
 import { aiApprovalSchema, contentInputSchema } from "./content.js";
 import { asyncRoute, HttpError } from "./http.js";
 
@@ -100,31 +101,34 @@ router.get("/health", (_request, response) => {
 
 router.get("/assistant/status", (_request, response) => {
   response.set("Cache-Control", "no-store");
-  response.json({ data: { enabled: Boolean(config.OPENAI_API_KEY && config.OPENAI_MODEL) } });
+  response.json({ data: { enabled: config.ASSISTANT_PROVIDER === "ollama" || Boolean(config.OPENAI_API_KEY && config.OPENAI_MODEL), provider: config.ASSISTANT_PROVIDER } });
 });
 
 router.post(
   "/assistant",
   asyncRoute(async (request, response) => {
     const { messages, webSearchConsent } = openAiRequestSchema.parse(request.body);
-    if (!config.OPENAI_API_KEY || !config.OPENAI_MODEL) {
+    const local = config.ASSISTANT_PROVIDER === "ollama";
+    if (local && webSearchConsent) throw new HttpError(400, "Web search is unavailable for the local assistant.", "WEB_SEARCH_UNAVAILABLE");
+    if (!local && (!config.OPENAI_API_KEY || !config.OPENAI_MODEL)) {
       throw new HttpError(503, "The assistant is not configured. Please use the enquiry form.", "ASSISTANT_UNAVAILABLE");
     }
-    if (openAiInProgress) {
+    if (local ? chatInProgress : openAiInProgress) {
       throw new HttpError(503, "The assistant is busy. Please try again shortly.", "ASSISTANT_BUSY");
     }
-    openAiInProgress = true;
+    if (local) chatInProgress = true; else openAiInProgress = true;
     try {
-      const reservations = await prisma.$queryRaw<{ day: Date }[]>`
-        INSERT INTO "ai_daily_usage" ("day", "requests")
-        VALUES ((CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date, 1)
-        ON CONFLICT ("day") DO UPDATE SET "requests" = "ai_daily_usage"."requests" + 1
-        WHERE "ai_daily_usage"."requests" < ${config.OPENAI_DAILY_REQUEST_LIMIT}
-        RETURNING "day"
-      `;
-      const reservation = reservations[0];
-      if (!reservation) {
-        throw new HttpError(429, "The daily assistant limit has been reached. Please use the enquiry form.", "ASSISTANT_DAILY_LIMIT");
+      let reservation: { day: Date } | undefined;
+      if (!local) {
+        const reservations = await prisma.$queryRaw<{ day: Date }[]>`
+          INSERT INTO "ai_daily_usage" ("day", "requests")
+          VALUES ((CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date, 1)
+          ON CONFLICT ("day") DO UPDATE SET "requests" = "ai_daily_usage"."requests" + 1
+          WHERE "ai_daily_usage"."requests" < ${config.OPENAI_DAILY_REQUEST_LIMIT}
+          RETURNING "day"
+        `;
+        reservation = reservations[0];
+        if (!reservation) throw new HttpError(429, "The daily assistant limit has been reached. Please use the enquiry form.", "ASSISTANT_DAILY_LIMIT");
       }
       const lastMessage = messages.at(-1);
       if (!lastMessage) throw new HttpError(400, "A visitor message is required.", "INVALID_MESSAGE");
@@ -142,12 +146,23 @@ router.post(
         select: { kind: true, slug: true, title: true, body: true },
         orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
         take: 4,
+      }).catch((error: unknown) => {
+        console.error("Assistant knowledge lookup failed:", error instanceof Error ? error.name : "unknown error");
+        throw new HttpError(503, "The assistant is unavailable. Please use the enquiry form.", "ASSISTANT_UNAVAILABLE");
       });
       const knowledge = entries.map((entry) => ({
         title: entry.title,
         url: `/${entry.kind === "BLOG" ? "blog" : "faq"}/${entry.slug}`,
         excerpt: entry.body.slice(0, 800),
       }));
+      if (local) {
+        const services = await fetchPublishedServices(config.AI_PUBLIC_SITE_URL);
+        const reply = await requestHomepageReply(messages, config.AI_BASE_URL, config.AI_MODEL, services, knowledge);
+        response.set("Cache-Control", "no-store");
+        response.json({ data: { reply, citations: [], sources: [{ title: "AaryaCloud services", url: "/services" }, ...knowledge.map(({ title, url }) => ({ title, url }))] } });
+        return;
+      }
+      if (!config.OPENAI_API_KEY || !config.OPENAI_MODEL || !reservation) throw new HttpError(503, "The assistant is unavailable.", "ASSISTANT_UNAVAILABLE");
       const { reply, usage, citations } = await requestOpenAiReply(messages, config.OPENAI_API_KEY, config.OPENAI_MODEL, knowledge, webSearchConsent);
       if (usage) {
         await prisma.aiDailyUsage.update({
@@ -162,7 +177,7 @@ router.post(
       response.set("Cache-Control", "no-store");
       response.json({ data: { reply, citations, sources: knowledge.map(({ title, url }) => ({ title, url })) } });
     } finally {
-      openAiInProgress = false;
+      if (local) chatInProgress = false; else openAiInProgress = false;
     }
   }),
 );

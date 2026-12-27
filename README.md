@@ -7,10 +7,10 @@ Responsive recreation of the supplied Aaryacloud prototype, extended with accoun
 - `/` serves the AaryaCloud public landing page and guided enquiry form.
 - `/services` and `/services/<service>` serve crawlable technology service pages.
 - `/portal` opens the existing client, talent, and command-center portal, linked from the landing-page navigation as **Aaryacloud Portal**.
-- The public site's visual theme is in `public/landing-theme.css`. The homepage offers a guided enquiry form. An optional OpenAI assistant is available only when configured and after the visitor explicitly consents. Public enquiries require consent and are available to administrators in `/admin`.
+- The public site's visual theme is in `public/landing-theme.css`. The homepage offers a guided enquiry form. The optional assistant uses the configured provider only after the visitor explicitly consents. Public enquiries require consent and are available to administrators in `/admin`.
 - The website reverse proxy must route `/api/v1/` to the API for the public enquiry form. Deploy the additive Prisma migrations before enabling it.
 - Enquiries remain available until closed. Closed enquiries are deleted after 12 months by an hourly API maintenance task; reopening an enquiry clears its closure date. Backups have their own retention and must be managed separately.
-- OpenAI is disabled unless `OPENAI_API_KEY` and `OPENAI_MODEL` are configured privately for the API. `OPENAI_DAILY_REQUEST_LIMIT` defaults to 20 requests per UTC day, including failed provider requests. The admin dashboard shows request and reported token counts; costs must be checked with the provider. The knowledge base starts empty; only published content separately approved by an administrator can be retrieved. Optional web search requires separate visitor consent and is limited to one tool call per request.
+- The homepage assistant uses `ASSISTANT_PROVIDER` (`openai` by default, or `ollama`). For Ollama, set `AI_BASE_URL`, `AI_MODEL`, and `AI_PUBLIC_SITE_URL` to the internal website origin; it uses the public service catalogue and published AI-approved content. Hindi and Hinglish service translations must be reviewed when the corresponding published catalogue content changes; a mismatch fails closed. OpenAI is disabled unless `OPENAI_API_KEY` and `OPENAI_MODEL` are configured privately for the API. `OPENAI_DAILY_REQUEST_LIMIT` defaults to 20 requests per UTC day, including failed provider requests. The admin dashboard shows request and reported token counts; costs must be checked with the provider. The knowledge base starts empty; only published content separately approved by an administrator can be retrieved. Optional web search requires separate visitor consent and is limited to one tool call per request.
 - Administrators can create and schedule plain-text blog articles and FAQs in `/admin`, review and approve them for AI retrieval, and inspect administrative audit entries. Any edit revokes AI approval. The web server uses `INTERNAL_API_URL` to read published content; its Docker default is `http://api:4000/api/v1`.
 - Service-page canonical URLs and the sitemap default to the staging domain. Set `NEXT_PUBLIC_SITE_URL` at build time for any other environment. Staging's robots policy disallows indexing; other configured domains exclude private portal and API paths.
 
@@ -162,6 +162,7 @@ The assistant requires the local Ollama service and model. After starting Compos
 | `UPLOAD_DIR`, `MAX_UPLOAD_BYTES` | No | Local upload storage and size limit |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Admin seed | Initial administrator credentials |
 | `AI_BASE_URL`, `AI_MODEL` | Assistant | Local Ollama endpoint and model; Compose configures both |
+| `ASSISTANT_PROVIDER`, `AI_PUBLIC_SITE_URL` | Homepage assistant | Select `ollama` or `openai`; internal website origin for the Ollama service catalogue |
 
 Do not commit `.env` files. Use Vercel/Railway/AWS secret stores in deployed environments.
 

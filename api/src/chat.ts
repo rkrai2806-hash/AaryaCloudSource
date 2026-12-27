@@ -28,28 +28,30 @@ export const chatRequestSchema = z.object({
   message: "The last message must be from the visitor.",
 });
 
-type ChatMessage = z.infer<typeof chatMessageSchema>;
+export type ChatMessage = z.infer<typeof chatMessageSchema>;
+
+type ChatOptions = { systemPrompt?: string; numCtx?: number; numPredict?: number; timeoutMs?: number; temperature?: number; fetcher?: typeof fetch };
 
 const chatResponseSchema = z.object({
   message: z.object({ content: z.string().trim().min(1).max(4000) }),
 });
 
-export async function requestChatReply(messages: ChatMessage[], baseUrl: string, model: string) {
+export async function requestChatReply(messages: ChatMessage[], baseUrl: string, model: string, options: ChatOptions = {}) {
   let response: Response;
   try {
-    response = await fetch(`${baseUrl.replace(/\/+$/, "")}/api/chat`, {
+    response = await (options.fetcher ?? fetch)(`${baseUrl.replace(/\/+$/, "")}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(90_000),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 90_000),
       body: JSON.stringify({
         model,
-        messages: [{ role: "system", content: systemMessage }, ...messages],
+        messages: [{ role: "system", content: options.systemPrompt ?? systemMessage }, ...messages],
         stream: false,
-        options: { num_ctx: 2048, num_predict: 128, num_thread: 1, temperature: 0.3 },
+        options: { num_ctx: options.numCtx ?? 2048, num_predict: options.numPredict ?? 128, num_thread: 1, temperature: options.temperature ?? 0.3 },
       }),
     });
   } catch (error) {
-    console.error("AI assistant request failed:", error instanceof Error ? error.message : error);
+    console.error("AI assistant request failed:", error instanceof Error ? error.name : "unknown error");
     throw new HttpError(503, "The assistant is unavailable. Please try again later.", "CHAT_UNAVAILABLE");
   }
 

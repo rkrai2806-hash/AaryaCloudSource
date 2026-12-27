@@ -43,6 +43,14 @@ app.use("/api/v1/assistant", rateLimit({
   legacyHeaders: false,
   message: { error: { code: "RATE_LIMITED", message: "Too many assistant requests. Please try again later." } },
 }));
+app.post("/api/v1/assistant", rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  keyGenerator: () => "homepage-assistant-global",
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { code: "RATE_LIMITED", message: "The assistant is busy. Please try again shortly." } },
+}));
 app.use("/api/v1/chat", rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 12,

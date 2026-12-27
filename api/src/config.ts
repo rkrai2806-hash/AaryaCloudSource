@@ -15,6 +15,8 @@ const configSchema = z.object({
   WEB_APP_URL: z.string().url().default("http://localhost:3000"),
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().min(12).optional(),
+  ASSISTANT_PROVIDER: z.enum(["openai", "ollama"]).default("openai"),
+  AI_PUBLIC_SITE_URL: z.string().url().default("http://localhost:3000"),
   AI_BASE_URL: z.string().url().default("http://localhost:11434"),
   AI_MODEL: z.string().min(1).default("qwen2.5:1.5b-instruct"),
   OPENAI_API_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),

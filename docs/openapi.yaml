@@ -83,14 +83,14 @@ paths:
   /assistant/status:
     get:
       security: []
-      summary: Check whether the consent-based OpenAI assistant is configured
+      summary: Check whether the consent-based assistant is configured
       responses:
-        "200": { description: Boolean availability in data.enabled }
+        "200": { description: Boolean availability in data.enabled and selected provider in data.provider }
   /assistant:
     post:
       security: []
-      summary: Ask the optional OpenAI assistant with explicit consent
-      description: Messages are sent to OpenAI only after consent. Rate limits and a daily request cap apply. Only published and approved content is retrieved. Optional web search requires separate consent.
+      summary: Ask the optional assistant with explicit consent
+      description: The configured provider is OpenAI or locally hosted Ollama. Ollama uses the published service catalogue plus published, AI-approved entries. OpenAI uses published, AI-approved entries and has a daily request cap. Rate limits apply to both. Web search is supported only with OpenAI and separate consent.
       requestBody:
         required: true
         content:
